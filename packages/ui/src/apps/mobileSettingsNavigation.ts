@@ -1,7 +1,10 @@
-import { resolveSettingsSlug } from '@/lib/settings/metadata';
+import { resolveSettingsSlug, type SettingsPageSlug } from '@/lib/settings/metadata';
 import { useUIStore } from '@/stores/useUIStore';
 
-export const MOBILE_SETTINGS_PAGES = [
+export type MobileSettingsStage = 'nav' | 'page-content';
+
+export const MOBILE_SETTINGS_PAGES: readonly SettingsPageSlug[] = [
+  'account',
   'general',
   'isolated-spaces',
   'appearance',
@@ -10,6 +13,7 @@ export const MOBILE_SETTINGS_PAGES = [
   'sessions',
   'routing',
   'projects',
+  'remote-instances',
   'git',
   'magic-prompts',
   'snippets',
@@ -31,9 +35,7 @@ export const MOBILE_SETTINGS_PAGES = [
   'vos-diagnostics',
   'extensions',
   'about',
-] as const;
-
-export type MobileSettingsStage = 'nav' | 'page-content';
+];
 
 export const connectMobileSettingsNavigation = (
   visiblePages: readonly string[],

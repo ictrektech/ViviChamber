@@ -224,6 +224,9 @@
     "agentWorkflowAutoApproveLeads": {
       "scope": "instance"
     },
+    "leadsAutoCompact": {
+      "scope": "instance"
+    },
     "isolatedSpacesEnabled": {
       "scope": "instance"
     },
@@ -256,6 +259,18 @@
       "scope": "instance"
     },
     "autoDeleteAfterDays": {
+      "scope": "instance"
+    },
+    "nodeAgentSlots": {
+      "scope": "instance"
+    },
+    "autoIncludesLocal": {
+      "scope": "instance"
+    },
+    "nodeProjectsRoot": {
+      "scope": "instance"
+    },
+    "machinePreviewDomain": {
       "scope": "instance"
     },
     "sessionRetentionOnlyArchived": {
@@ -584,6 +599,13 @@
         "desktop"
       ]
     },
+    "sidebarEdgePeekEnabled": {
+      "scope": "profile",
+      "surfaces": [
+        "web",
+        "desktop"
+      ]
+    },
     "openLinksInBrowserPanel": {
       "scope": "profile",
       "surfaces": [
@@ -665,6 +687,9 @@
       "scope": "profile"
     },
     "savePastedImagesAsFiles": {
+      "scope": "profile"
+    },
+    "snippetPickerEnabled": {
       "scope": "profile"
     },
     "keepModelOnAgentSwitch": {
@@ -826,6 +851,9 @@
     "sessionWorkEnabled": {
       "scope": "profile"
     },
+    "sessionDoneHintEnabled": {
+      "scope": "profile"
+    },
     "sessionWorkAutoDoneDays": {
       "scope": "profile"
     },
@@ -933,6 +961,9 @@
       "scope": "profile"
     },
     "usageDisplayMode": {
+      "scope": "profile"
+    },
+    "usageResetDisplay": {
       "scope": "profile"
     },
     "usageDropdownProviders": {

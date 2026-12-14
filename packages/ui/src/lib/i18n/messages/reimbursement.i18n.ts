@@ -1,10 +1,14 @@
+import type { Locale } from '../runtime';
+
 export const reimbursementLabels = {
   'ar': 'استرداد النفقات',
   'de': 'Kostenerstattung',
   'en': 'Expense reimbursement',
   'es': 'Reembolso de gastos',
   'fr': 'Note de frais',
+  'gl': 'Reembolso de gastos',
   'he': 'החזר הוצאות',
+  'it': 'Rimborso spese',
   'ja': '経費精算',
   'ko': '경비 정산',
   'nl': 'Onkostendeclaratie',
@@ -14,4 +18,4 @@ export const reimbursementLabels = {
   'uk': 'Відшкодування витрат',
   'zh-CN': '报销',
   'zh-TW': '報銷',
-} as const;
+} as const satisfies Record<Locale, string>;

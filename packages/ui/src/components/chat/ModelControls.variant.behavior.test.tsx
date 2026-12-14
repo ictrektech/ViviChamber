@@ -385,8 +385,20 @@ mock.module('@/components/ui/input', () => ({
   Input: (props: React.InputHTMLAttributes<HTMLInputElement>) => <input {...props} />,
 }));
 mock.module('@/components/ui/MobileOverlayPanel', () => ({
-  MobileOverlayPanel: ({ open, children }: React.PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
+  MobileOverlayPanel: ({ open, title, children }: React.PropsWithChildren<{ open: boolean; title: string }>) => (
+    open ? <div role="dialog" aria-label={title}>{children}</div> : null
+  ),
 }));
+async function pickThinkingLevelFromRow(container: ParentNode, level: string) {
+  const trigger = container.querySelector<HTMLButtonElement>('[data-model-picker-thinking-button="true"]');
+  expect(trigger).not.toBeNull();
+  await act(async () => trigger?.click());
+  const option = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+    .find((button) => button.textContent?.trim() === level);
+  expect(option).toBeDefined();
+  await act(async () => option?.click());
+}
+
 mock.module('@/components/ui/ProviderLogo', () => ({ ProviderLogo: () => null }));
 mock.module('@/components/ui/ScrollableOverlay', () => ({ ScrollableOverlay: passthrough }));
 mock.module('@/components/ui/tooltip', () => ({
@@ -835,10 +847,25 @@ describe('ModelControls effort restore', () => {
 
     const { dom, cleanup } = await renderModelControls();
     try {
-      // Variants order: Default -> low -> high; two clicks on the row's thinking chip select high immediately.
-      const thinkingButton = () => dom.container.querySelector<HTMLButtonElement>('[data-model-picker-thinking-button="true"]');
-      await act(async () => thinkingButton()?.click());
-      await act(async () => thinkingButton()?.click());
+      await pickThinkingLevelFromRow(dom.container, 'High');
+
+      expect(useConfigStore.getState().currentVariantSelection.override).toBe('high');
+      expect(useUIStore.getState().lastUsedEfforts).toEqual({ [`${PROVIDER_ID}/${MODEL_ID}`]: 'high' });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test('choosing a level in the thinking menu next to the model applies it', async () => {
+    useSessionUIStore.setState({ currentSessionId: null });
+    useConfigStore.setState({ currentVariantSelection: { override: undefined, inherited: undefined } });
+
+    const { dom, cleanup } = await renderModelControls();
+    try {
+      const variantTrigger = dom.container.querySelector('.model-controls__variant-trigger');
+      expect(variantTrigger?.closest('.model-controls__model-trigger')).toBeNull();
+      const highItem = Array.from(dom.container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'High');
+      await act(async () => highItem?.click());
 
       expect(useConfigStore.getState().currentVariantSelection.override).toBe('high');
       expect(useUIStore.getState().lastUsedEfforts).toEqual({ [`${PROVIDER_ID}/${MODEL_ID}`]: 'high' });
@@ -854,8 +881,7 @@ describe('ModelControls effort restore', () => {
 
     const { dom, cleanup } = await renderModelControls();
     try {
-      // From high, one click wraps back to Default and persists it as an explicit choice.
-      await act(async () => dom.container.querySelector<HTMLButtonElement>('[data-model-picker-thinking-button="true"]')?.click());
+      await pickThinkingLevelFromRow(dom.container, 'Default');
 
       expect(useConfigStore.getState().currentVariantSelection.override).toBeNull();
       expect(useUIStore.getState().lastUsedEfforts).toEqual({ [`${PROVIDER_ID}/${MODEL_ID}`]: null });
@@ -1158,12 +1184,8 @@ describe('ModelControls effort restore', () => {
             .at(-1);
           await act(async () => defaultButton?.click());
         } else {
-          // On desktop, thinking cycles via the clickable chip inside the model picker.
           await act(async () => dom.container.querySelector<HTMLButtonElement>('.model-controls__model-trigger')?.click());
-          const clicksToDefault = variant === 'low' ? 2 : 3;
-          for (let step = 0; step < clicksToDefault; step += 1) {
-            await act(async () => dom.container.querySelector<HTMLButtonElement>('[data-model-picker-thinking-button="true"]')?.click());
-          }
+          await pickThinkingLevelFromRow(dom.container, 'Default');
         }
         expect(saveVariant.mock.calls.at(-1)).toEqual([btwSessionId, 'plan', PROVIDER_ID, MODEL_ID, null]);
         // A BTW picker sees the model's memory but never rewrites it.
