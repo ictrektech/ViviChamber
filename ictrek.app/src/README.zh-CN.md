@@ -147,3 +147,7 @@ GET _vos/help?lang=zh-CN 或 ?lang=en 在应用内打开本文档。
 | PUT /pools/POOL_UUID | JSON 只接收必填布尔值 `enabled`。`{"enabled":false}` 暂停池，`{"enabled":true}` 启用池。确认后刷新池状态。 |
 
 读取请求返回上游状态和数据。GARM 的 JSON 响应会过滤凭据字段和供应商附加配置，上限 8 MiB。非 JSON 响应返回 `garm_invalid_response`。HTTP 400 的 `invalid_forge_operation` 表示写操作字段无效。HTTP 401 表示身份不可用，403 表示账户权限不足，404 表示资源或路由不存在，502 表示服务不可用。确认流程的状态和限额参见「调用 VOS 平台 API」。
+
+## 离线启动与存储
+
+离线启动需要本机已缓存所选平台的镜像，且原存储已挂载并可写。应用会自动重建临时运行目录。请保留数据中的隐藏文件 .vos-volume-id。若日志出现 VOS storage not ready，请恢复原存储和标记后重新启用应用。离线时依赖外网的功能仍需联网。API、端口和认证方式保持不变。

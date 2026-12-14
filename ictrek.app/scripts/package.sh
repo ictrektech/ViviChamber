@@ -8,8 +8,11 @@ version="${PACKAGE_VERSION:?Set PACKAGE_VERSION from the VOS release tag}"
 mkdir -p "$root/dist"
 stage="$(mktemp -d "$root/dist/.staging.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
+# Only the Compose startup contract changed in this package revision.
+image_version="$version"
+if [[ "$version" == "2.9.1-vos.08" ]]; then image_version="2.9.1-vos.07"; fi
 for target in amd arm; do
-  image="$(python3 "$root/scripts/release_images.py" read "$target" "$version")"
+  image="$(python3 "$root/scripts/release_images.py" read "$target" "$image_version")"
   printf 'OPENCHAMBER_%s_IMAGE=%s\n' "$(printf '%s' "$target" | tr '[:lower:]' '[:upper:]')" "$image" >> "$stage/.env"
   printf '%s\n' "$image"
 done
@@ -68,5 +71,6 @@ tar -czf "$stage/app.tar.gz" -C "$stage" .env manifest.yml docker-compose.yml co
 package="$root/dist/openchamber_${version}_pull.tar"
 tar -cf "$stage/package.tar" -C "$stage" app.tar.gz
 [[ "$(tar -tf "$stage/package.tar")" == app.tar.gz ]]
+python3 "$(dirname "${BASH_SOURCE[0]}")/check_offline.py" "$stage/app.tar.gz"
 mv "$stage/package.tar" "$package"
 printf '%s\n' "$package"

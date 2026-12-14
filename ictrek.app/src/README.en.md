@@ -149,3 +149,7 @@ Install the corresponding VOS app on the same device. In OpenChamber, ask for a 
 | PUT /pools/POOL_UUID | JSON requires exactly one boolean field `enabled`. Use `{"enabled":false}` to pause a pool or `{"enabled":true}` to enable it. Refresh the pool after the approval completes. |
 
 Read requests return upstream status and data. GARM replies use JSON, omit credential and provider-extra-specification fields, and are limited to 8 MiB. A non-JSON reply is reported as `garm_invalid_response`. HTTP 400 `invalid_forge_operation` indicates invalid write fields, HTTP 401 indicates missing identity, HTTP 403 means the account lacks permission, HTTP 404 indicates a missing resource or an unsupported route, and HTTP 502 indicates an unavailable service. Approval uses the request states and limits in **Call the VOS platform API**.
+
+## Offline startup and storage
+
+Offline startup requires cached images for the selected platform and the original writable storage. The app recreates its temporary runtime directory. Keep the hidden .vos-volume-id file with the data. If the log shows VOS storage not ready, restore the original mount and marker before enabling the app again. Online features still require connectivity. APIs, ports and authentication are unchanged.

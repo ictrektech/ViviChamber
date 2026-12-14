@@ -2,8 +2,40 @@ x-openchamber: &openchamber
   init: true
   cap_add: [SYS_ADMIN, NET_ADMIN]
   security_opt: [seccomp:unconfined, apparmor:unconfined]
+  pull_policy: missing
+  restart: unless-stopped
+  entrypoint:
+    - /bin/sh
+    - -ec
+    - |
+      fail() { echo 'VOS storage not ready: check the original data mount' >&2; exit 1; }
+      # Reject read-only mounts and an unmounted /share on the root filesystem.
+      awk '$$5 == "/data" && $$6 ~ /^rw(,|$$)/ && $$4 !~ /^\/share\// {ok=1} END {exit !ok}' /proc/self/mountinfo || fail
+      test -w /data || fail
+      # Keep the witness outside user data. Never initialize a replacement directory.
+      test ! -L /data/.vos-volume-id || fail
+      if test -f /vos-check/id; then
+        test -s /vos-check/id && test -f /data/.vos-volume-id && test "$$(cat /vos-check/id)" = "$$(cat /data/.vos-volume-id)" || fail
+      else
+        if test ! -e /data/.vos-volume-id; then
+          (set -C; cat /proc/sys/kernel/random/uuid > /data/.vos-volume-id) || fail
+        fi
+        test -s /data/.vos-volume-id || fail
+        cp /data/.vos-volume-id /vos-check/new && mv /vos-check/new /vos-check/id || fail
+      fi
+      exec "$$@"
+    - storage-check
+  command: ["/bin/bash", "/usr/local/lib/openchamber/vos/entrypoint.sh"]
   volumes:
-    - ${VOS_APP_STORAGE_PATH}/data:/data
+    - type: bind
+      source: /var/run/vos/apps/com.ictrek.openchamber
+      target: /var/run/vos/apps/com.ictrek.openchamber
+      bind: {create_host_path: true}
+    - type: bind
+      source: ${VOS_APP_STORAGE_PATH}/data
+      target: /data
+      bind: {create_host_path: false}
+    - storage-check:/vos-check
     - /var/run/docker.sock:/var/run/docker.sock
   networks:
     vos_default:
@@ -39,3 +71,6 @@ services:
 networks:
   vos_default:
     external: true
+
+volumes:
+  storage-check: {}
