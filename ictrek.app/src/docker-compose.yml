@@ -12,17 +12,53 @@ x-openchamber: &openchamber
       # Reject read-only mounts and an unmounted /share on the root filesystem.
       awk '$$5 == "/data" && $$6 ~ /^rw(,|$$)/ && $$4 !~ /^\/share\// {ok=1} END {exit !ok}' /proc/self/mountinfo || fail
       test -w /data || fail
-      # Keep the witness outside user data. Never initialize a replacement directory.
-      test ! -L /data/.vos-volume-id || fail
-      if test -f /vos-check/id; then
-        test -s /vos-check/id && test -f /data/.vos-volume-id && test "$$(cat /vos-check/id)" = "$$(cat /data/.vos-volume-id)" || fail
-      else
-        if test ! -e /data/.vos-volume-id; then
-          (set -C; cat /proc/sys/kernel/random/uuid > /data/.vos-volume-id) || fail
-        fi
-        test -s /data/.vos-volume-id || fail
-        cp /data/.vos-volume-id /vos-check/new && mv /vos-check/new /vos-check/id || fail
-      fi
+      # Read and validate the whole identity before publishing either file.
+      node --input-type=commonjs <<'STORAGE' || fail
+      const fs = require('node:fs');
+      const { randomUUID } = require('node:crypto');
+      const marker = '/data/.vos-volume-id';
+      const witness = '/vos-check/id';
+      function identity(path) {
+        const stat = fs.lstatSync(path, { throwIfNoEntry: false });
+        if (!stat) return null;
+        if (!stat.isFile() || stat.size > 37) throw Error('Invalid storage marker');
+        const value = fs.readFileSync(path, 'utf8');
+        if (stat.size === 0) return '';
+        if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\n?$$/.test(value)) {
+          throw Error('Malformed storage marker');
+        }
+        return value.trim();
+      }
+      function publish(path, value) {
+        const temp = path + '.' + randomUUID();
+        const fd = fs.openSync(temp, 'wx', 0o600);
+        try {
+          try {
+            fs.writeFileSync(fd, value + '\n');
+            fs.fsyncSync(fd);
+          } finally {
+            fs.closeSync(fd);
+          }
+          fs.renameSync(temp, path);
+        } catch (error) {
+          fs.rmSync(temp, { force: true });
+          throw error;
+        }
+      }
+      const id = identity(marker);
+      const saved = identity(witness);
+      if (saved !== null) {
+        if (!saved || id !== saved) throw Error('Original storage marker required');
+      } else {
+        // An interrupted first start in older packages left only a zero-byte marker.
+        if (id === '' && fs.readdirSync('/data').length !== 1) {
+          throw Error('Empty storage marker alongside existing data');
+        }
+        const value = id || randomUUID();
+        if (!id) publish(marker, value);
+        publish(witness, value);
+      }
+      STORAGE
       exec "$$@"
     - storage-check
   command: ["/bin/bash", "/usr/local/lib/openchamber/vos/entrypoint.sh"]
