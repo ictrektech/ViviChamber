@@ -90,7 +90,7 @@ x-openchamber: &openchamber
     - traefik.http.routers.openchamber-entry.middlewares=openchamber-entry
     - 'traefik.http.middlewares.openchamber-entry.redirectregex.regex=^(https?://[^/]+)/app/com\.ictrek\.openchamber/?(?:\?.*)?$'
     - 'traefik.http.middlewares.openchamber-entry.redirectregex.replacement=$${1}/#/app/app-drawer/com.ictrek.openchamber/openchamber'
-  healthcheck:
+  healthcheck: &gateway-health
     test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/app/com.ictrek.openchamber/_vos/health']
     interval: 30s
     timeout: 5s
@@ -103,6 +103,10 @@ services:
   openchamber-arm:
     <<: *openchamber
     profiles: [arm-cpu]
+    # Allow for slow process creation under memory pressure on smaller ARM devices.
+    healthcheck:
+      <<: *gateway-health
+      timeout: 20s
     image: ${OPENCHAMBER_ARM_IMAGE}
 networks:
   vos_default:
