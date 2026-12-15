@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseReleaseNotesMarkdown } from './releaseNotes';
+import { parseReleaseNotesMarkdown, releaseNotesQuery } from './releaseNotes';
 
 describe('parseReleaseNotesMarkdown', () => {
   test('reads the title, intro and groups the server writes for a release', () => {
@@ -21,5 +21,16 @@ describe('parseReleaseNotesMarkdown', () => {
     expect(parseReleaseNotesMarkdown('See release notes at https://github.com/openchamber/openchamber/releases')).toBe(null);
     expect(parseReleaseNotesMarkdown('### Highlights\n\n- Something.')).toBe(null);
     expect(parseReleaseNotesMarkdown('### New\n\nA paragraph under a group.')).toBe(null);
+  });
+});
+
+describe('releaseNotesQuery', () => {
+  test('looks up the upstream changelog for the installed VOS package and update range', () => {
+    expect(releaseNotesQuery('2.10.0-vos.02', null)).toEqual({ version: '2.10.0' });
+    expect(releaseNotesQuery('2.10.1', '2.10.0-vos.15')).toEqual({ version: '2.10.1', since: '2.10.0' });
+  });
+
+  test('preserves other release channels and leaves malformed versions to the server', () => {
+    expect(releaseNotesQuery('2.10.0-canary.1', '2.9.0-vos.00')).toEqual({ version: '2.10.0-canary.1', since: '2.9.0-vos.00' });
   });
 });

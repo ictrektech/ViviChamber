@@ -52,10 +52,15 @@ export function parseReleaseNotesMarkdown(content: string): ReleaseNotesContent 
   return filled.length > 0 ? { title, intro: intro.length > 0 ? intro.join('\n\n') : null, groups: filled } : null;
 }
 
+export function releaseNotesQuery(version: string, since: string | null) {
+  const upstream = (value: string) => value.replace(/^(\d+\.\d+\.\d+)-vos\.(?:0[1-9]|[1-9]\d)$/, '$1');
+  return since ? { version: upstream(version), since: upstream(since) } : { version: upstream(version) };
+}
+
 export async function fetchReleaseNotes(version: string, since: string | null, signal?: AbortSignal): Promise<ReleaseNotesRelease[] | null> {
   try {
     const response = await runtimeFetch('/api/openchamber/release-notes', {
-      query: since ? { version, since } : { version },
+      query: releaseNotesQuery(version, since),
       headers: { Accept: 'application/json' },
       signal,
     });
