@@ -25,3 +25,5 @@ The gateway checks the accepted socket belongs to the current account before sen
 Offline startup requires cached images for the selected platform and the original writable storage. The app recreates its temporary runtime directory. Keep the hidden .vos-volume-id file with the data. If the log shows VOS storage not ready, restore the original mount and marker before enabling the app again. Online features still require connectivity. APIs, ports and authentication are unchanged. If the first start left only an empty .vos-volume-id in the data directory and no separate verification file, the app recovers on the next start. If other data accompanies an empty marker or the files disagree, check the original volume and keep both files intact.
 
 On ARM, Docker allows 20 seconds per gateway health check. After three consecutive failures, check host memory pressure and the container logs before restarting the app.
+
+On ARM64 VOS hosts the bundled OpenCode server has up to three minutes to start under storage pressure. If the workspace opens before the provider list is ready, wait for startup and retry. Other platforms retain their existing timeout.

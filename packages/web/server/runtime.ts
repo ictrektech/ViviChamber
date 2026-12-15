@@ -1777,6 +1777,7 @@ const managedProcessRegistry = createWebManagedProcessRegistry(OPENCHAMBER_DATA_
 const managedInstanceId = managedProcessRegistry.supportsRecovery ? `${process.pid}-${crypto.randomUUID()}` : String(process.pid);
 const openCodeLifecycleRuntime = createOpenCodeLifecycleRuntime({
   state: openCodeLifecycleState,
+  managedStartupTimeoutMs: process.arch === 'arm64' && process.env.OPENCHAMBER_VOS_VERSION ? 180_000 : 30_000,
   managedProcessRegistry,
   managedAdoption: {
     appVersion: OPENCHAMBER_VERSION,
