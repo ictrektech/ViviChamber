@@ -6,6 +6,7 @@ import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { waitForTenant } from "./tenant-ready.mjs";
 import { TenantAgent } from "./tenant-transport.mjs";
 import { tenantLoopback } from "./addressing.mjs";
 import { listUsers, upsertUser } from "./users.mjs";
@@ -173,6 +174,9 @@ async function spawnTenant(runtime) {
   await chmod(home, 0o700);
   const child = spawn("/bin/bash", [join(distribution, "vos/tenant-jail"),
     record.account, String(record.uid), home, "/bin/bash", join(distribution, "vos/start-tenant.sh")], {
+    // A credential change inside the jail can clear the parent-death signal.
+    // Keep each tenant in its own process group for startup cleanup.
+    detached: true,
     stdio: ["ignore", "inherit", "inherit"],
     env: {
       PATH: "/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/bin",
@@ -194,26 +198,28 @@ async function spawnTenant(runtime) {
   };
   child.once("exit", remove);
   child.once("error", remove);
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (!tenants.has(record.subject)) throw new Error("tenant exited");
+  await waitForTenant(() => {
+    if (!child.pid) return;
     try {
-      const ready = await new Promise(resolve => {
-        const probe = transport(runtime, { method: "GET" }, "/health", {}, response => {
-          response.resume();
-          resolve(response.statusCode === 200);
-        });
-        probe.setTimeout(500, () => probe.destroy());
-        probe.on("error", () => resolve(false));
-        probe.end();
-      });
-      if (ready) return runtime;
-    } catch {
-      // The jail is still starting.
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
     }
-    await new Promise(resolve => setTimeout(resolve, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error("tenant startup timeout");
+  }, () => new Promise(resolve => {
+    const probe = transport(runtime, { method: "GET" }, "/health", {}, response => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    // Bound the whole probe, including TCP ownership verification before socket assignment.
+    const timer = setTimeout(() => {
+      probe.destroy();
+      resolve(false);
+    }, process.arch === "arm64" ? 2_000 : 500);
+    probe.once("close", () => clearTimeout(timer));
+    probe.on("error", () => resolve(false));
+    probe.end();
+  }), () => tenants.get(record.subject) === runtime);
+  return runtime;
 }
 
 function ensureTenant(record) {
