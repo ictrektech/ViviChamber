@@ -178,6 +178,7 @@ async function spawnTenant(runtime) {
       PATH: "/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/bin",
       NODE_ENV: "production",
       OPENCHAMBER_ENV: "production",
+      OPENCHAMBER_VOS_VERSION: process.env.OPENCHAMBER_VOS_VERSION,
       HOME_ROOT: storage,
       LANG: "C.UTF-8",
       VH_GATEWAY_PORT: String(internalPort),

@@ -1,5 +1,7 @@
 x-openchamber: &openchamber
   init: true
+  environment:
+    OPENCHAMBER_VOS_VERSION: __APP_VERSION__
   cap_add: [SYS_ADMIN, NET_ADMIN]
   security_opt: [seccomp:unconfined, apparmor:unconfined]
   pull_policy: missing

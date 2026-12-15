@@ -1649,6 +1649,28 @@ describe('client auth routes', () => {
     expect(response.body.tunnelUrl).toBeNull();
   });
 
+  it.each([
+    ['1.0.0-vos.01', '1.0.0-vos.01'],
+    ['1.0.0-vos.12', '1.0.0-vos.12'],
+    ['1.0.0-vos.00', '1.0.0'],
+    ['1.0.0-vos.1', '1.0.0'],
+    ['2.0.0-vos.01', '1.0.0'],
+  ])('reports a matching VOS revision in About for %s', async (revision, expected) => {
+    const app = express();
+    registerServerStatusRoutes(app, {
+      process: { ...process, env: { ...process.env, OPENCHAMBER_VOS_VERSION: revision } },
+      serverStartedAt: '2026-01-01T00:00:00.000Z',
+      gracefulShutdown: vi.fn(async () => {}),
+      getHealthSnapshot: () => ({ status: 'ok' }),
+      openchamberVersion: '1.0.0',
+      runtimeName: 'test',
+      express,
+      uiAuthController: signedIn,
+    });
+    const response = await request(app).get('/api/system/info').expect(200);
+    expect(response.body.openchamberVersion).toBe(expected);
+  });
+
   it('reports the instance port and tunnel URL on /api/system/info from the wired getters', async () => {
     const app = express();
     registerServerStatusRoutes(app, {

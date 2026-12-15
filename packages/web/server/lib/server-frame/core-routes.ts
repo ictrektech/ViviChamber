@@ -447,8 +447,10 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
   });
 
   app.get('/api/system/info', async (req, res) => {
+    const vosVersion = process.env.OPENCHAMBER_VOS_VERSION;
     const info: ServerInfo = {
-      openchamberVersion,
+      openchamberVersion: vosVersion && vosVersion.split('-')[0] === openchamberVersion && /^\d+\.\d+\.\d+-vos\.(0[1-9]|[1-9]\d)$/.test(vosVersion)
+        ? vosVersion : openchamberVersion,
       runtime: runtimeName,
       pid: process.pid,
       startedAt: serverStartedAt,

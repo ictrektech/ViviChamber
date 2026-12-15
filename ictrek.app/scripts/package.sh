@@ -5,6 +5,9 @@ version="${PACKAGE_VERSION:?Set PACKAGE_VERSION from the VOS release tag}"
 [[ "$version" == "$(cat "$root/VERSION")" ]]
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ]]
 
+upstream="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$root/../package.json")"
+[[ "$version" == "$upstream"-vos.* ]]
+
 mkdir -p "$root/dist"
 stage="$(mktemp -d "$root/dist/.staging.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -52,6 +55,7 @@ assert profiles == {"amd-cpu", "arm-cpu"}
 assert {p for svc in compose["services"].values() for p in svc["profiles"]} == profiles
 for target in ("amd", "arm"):
     service = compose["services"][f"openchamber-{target}"]
+    assert service["environment"]["OPENCHAMBER_VOS_VERSION"] == version
     assert service["profiles"] == [f"{target}-cpu"]
     assert re.fullmatch(r"[a-z0-9.-]+\.[a-z]+/[^:]+:[\w.-]+", service["image"])
     assert service["image"] == images[f"OPENCHAMBER_{target.upper()}_IMAGE"]

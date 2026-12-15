@@ -2,6 +2,8 @@
 
 The VOS Docker target builds OpenChamber from this checkout and bundles the OpenCode v2 server pinned in the lockfile. The app uses a VOS session and an isolated workspace in VOS app storage for each account.
 
+Use the official upstream version followed by `-vos.NN` for every VOS release. Start at `01` when the upstream version changes and increment the two-digit revision for subsequent packages. The app store, release tag, About screen and `GET /api/system/info` field `openchamberVersion` identify the installed package, even when it reuses an image. Standalone releases retain the upstream version.
+
 On native AMD64 and ARM64 test builders, sync this checkout and run `build_image.sh --target amd --sheet AMD_with_cuda --version <version>` and `build_image.sh --target arm --sheet ARM_without_cuda --version <version>` respectively. These scripts register the published image tags in the VOS release spreadsheet. Run `ictrek.app/scripts/update_version.sh --dry-run` to determine the next version. After both images are registered, run `ictrek.app/scripts/update_version.sh` locally to trigger the VOS package release workflow.
 
 The VOS App Store and App Drawer use the high-contrast OpenChamber desktop icon.
