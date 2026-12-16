@@ -8,6 +8,8 @@ In Workspace, click **Thinking** next to the model name, or click **Thinking** o
 
 If the workspace shows **Could not initialize workspace.** or `runtime_unavailable`, select **Retry** once. The application waits briefly for a starting connection to the account backend. If the error persists, reopen the app from the VOS App Drawer and report the error if it repeats.
 
+While a reply is in progress, a new message sent to guide the agent may show as waiting. Before the agent receives it, open its three-dot menu to edit or delete it, or choose **Send after current reply** to move it to the account’s message queue. Editing and deleting use the OpenCode session inbox. Sending after the current reply also uses the existing `runtime/<account>/api/message-queue` API.
+
 ## Panels, notifications, and usage history
 
 In **Settings → General**, set **Panel rail position** to **Bottom** to open panels below the chat. Panels that you moved manually keep their placement. In **Settings → Notifications**, enable **Work looks done** or **Waiting on you** for those agent updates. These controls use the existing app settings.
