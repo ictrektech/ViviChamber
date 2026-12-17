@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-if [[ $# -gt 1 || ( $# == 1 && $1 != --dry-run ) ]]; then
-  echo "Usage: $0 [--dry-run]" >&2
+if [[ $# -gt 1 || ( $# == 1 && $1 != --dry-run && $1 != --image-version ) ]]; then
+  echo "Usage: $0 [--dry-run|--image-version]" >&2
   exit 2
 fi
 current="$(cat ictrek.app/VERSION 2>/dev/null || true)"
@@ -24,6 +24,25 @@ if [[ "${1:-}" == --dry-run ]]; then
   printf '%s\n' "$version"
   exit
 fi
+# Compare with the last shipped tree. The Electron package manifest is a
+# dependency input in Dockerfile, even though the desktop shell is not.
+image_version="$version"
+previous="vos-openchamber-v$current"
+if [[ "$current" == "$upstream"-vos.* ]] && git rev-parse --verify --quiet "$previous^{commit}" >/dev/null &&
+   git diff --quiet "$previous" HEAD -- . ':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' &&
+   git diff --quiet "$previous" HEAD -- packages/electron/package.json; then
+  published="$(gh release view "v$current" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')"
+  if [[ "$published" == true ]]; then
+    image_version="$current"
+    if git cat-file -e "$previous:ictrek.app/IMAGE_VERSION" 2>/dev/null; then
+      image_version="$(git show "$previous:ictrek.app/IMAGE_VERSION")"
+    fi
+  fi
+fi
+if [[ "${1:-}" == --image-version ]]; then
+  printf '%s\n' "$image_version"
+  exit
+fi
 [[ -z "$(git status --porcelain)" ]] || { echo "Commit all release changes first" >&2; exit 1; }
 trigger="vos-openchamber-v$version"
 public="v$version"
@@ -37,7 +56,8 @@ for tag in "$trigger" "$public"; do
   fi
 done
 printf '%s\n' "$version" > ictrek.app/VERSION
-git add ictrek.app/VERSION
+printf '%s\n' "$image_version" > ictrek.app/IMAGE_VERSION
+git add ictrek.app/VERSION ictrek.app/IMAGE_VERSION
 git commit -m "chore: release openchamber $version for VOS"
 git tag "$trigger"
 git push --atomic origin HEAD "refs/tags/$trigger"

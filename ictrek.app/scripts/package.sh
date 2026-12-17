@@ -11,9 +11,9 @@ upstream="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ver
 mkdir -p "$root/dist"
 stage="$(mktemp -d "$root/dist/.staging.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-# Only the Compose startup contract changed in this package revision.
-image_version="$version"
-if [[ "$version" == "2.9.1-vos.08" ]]; then image_version="2.9.1-vos.07"; fi
+image_version="$(cat "$root/IMAGE_VERSION")"
+[[ "$image_version" == "$upstream"-vos.* && "$image_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ]]
+echo "VOS package $version uses service images from $image_version"
 for target in amd arm; do
   image="$(python3 "$root/scripts/release_images.py" read "$target" "$image_version")"
   printf 'OPENCHAMBER_%s_IMAGE=%s\n' "$(printf '%s' "$target" | tr '[:lower:]' '[:upper:]')" "$image" >> "$stage/.env"
