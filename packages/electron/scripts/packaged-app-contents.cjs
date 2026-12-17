@@ -19,7 +19,6 @@ const APP_FILES = [
   'vivi-vos-hosts.css',
   'vivi-vos-hosts-ui.js',
   'vivi-vos-hosts-preload.cjs',
-  'vivi-vos-workspace-preload.cjs',
   'package.json',
 ];
 

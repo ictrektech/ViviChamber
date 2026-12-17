@@ -57,6 +57,12 @@ const createHarness = async ({ settings = {}, env = {}, listExtensionSkillDirect
 };
 
 describe('managed OpenCode config file', () => {
+  it('includes the local desktop skill root even without connected hosts', async () => {
+    const { runtime, readConfigFile } = await createHarness({ env: { OPENCHAMBER_VIVI_ASR_FILE: path.join(os.tmpdir(), 'vivi-vos-asr.json') } });
+    await runtime.buildManagedChildEnv();
+    expect((await readConfigFile()).skills).toContain(path.join(os.tmpdir(), 'vivi-agent', 'skills'));
+  });
+
   it('points the child at a config file listing the enabled plugins', async () => {
     const { dataDir, runtime, readConfigFile, titleDirectory, shellDirectory, hookDirectory } = await createHarness({
       settings: {},

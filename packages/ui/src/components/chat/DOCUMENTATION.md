@@ -10,6 +10,7 @@ OpenCode access.
 
 ## Invariants
 
+- On the local desktop, @ finds enabled skills for the composer directory. Host app labels include the account and resolve to a unique skill in this chat.
 - VOS service mentions insert a skill and, for named services that share the
   platform skill, a service prefix. Selection only edits the draft. Account
   authorization and execution belong to the existing VOS runtime.

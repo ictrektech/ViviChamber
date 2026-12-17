@@ -109,7 +109,7 @@ const dingtalk = connectionAdapter({
     if (settings.chat ? settings.chat !== message.conversationId : message.conversationType !== "1") return;
     return {
       cursor: message.msgId, sender: message.senderStaffId || message.senderId,
-      text: message.text?.content, chat: message.sessionWebhook,
+      text: message.text?.content, chat: message.sessionWebhook, room: message.conversationId,
     };
   },
   async reply(_connection, target, text) {

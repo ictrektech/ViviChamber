@@ -100,6 +100,7 @@ export const createManagedConfigRuntime = ({
   const permissionLimitFiles = spacePermissionDefaultFile ? [...policyFilePaths(), spacePermissionDefaultFile] : undefined;
   let managedDir = instanceDir;
   const desktopVosFile = env.OPENCHAMBER_VIVI_ASR_FILE;
+  const desktopSkills = desktopVosFile ? [path.join(path.dirname(desktopVosFile), 'vivi-agent', 'skills')] : [];
   let desktopVosProviders: DesktopVosProviders = {};
   const refreshDesktopVos = async () => {
     if (!desktopVosFile) return false;
@@ -124,7 +125,7 @@ export const createManagedConfigRuntime = ({
       isExternalLocal: () => getOpenCodePluginDelivery() === 'none',
       collectSkillsAndCommands: async () => {
         const authoring = await materializeAuthoring(instanceDir);
-        const skillRoots = [authoring.skillsRoot, ...await listExtensionSkillDirectories()];
+        const skillRoots = [authoring.skillsRoot, ...desktopSkills, ...await listExtensionSkillDirectories()];
         const skills = await collectSkillEntriesFromRoots(fsPromises, path, skillRoots);
         const commands = Object.entries(authoring.commands).map(([name, command]) => ({ name, description: command.description, template: command.template }));
         return { skills, commands };
@@ -187,7 +188,7 @@ export const createManagedConfigRuntime = ({
       ...(agentToolRuntime && (includeSchedule || includeControl) ? [BUILTIN_AUTOMATION_PLUGIN] : []),
     ];
     const authoring = await materializeAuthoring(targetDir);
-    const skills = [authoring.skillsRoot, ...await listExtensionSkillDirectories()];
+    const skills = [authoring.skillsRoot, ...desktopSkills, ...await listExtensionSkillDirectories()];
     const listedExtensionPlugins: ManagedPluginEntry[] = listExtensionPlugins
       ? await listExtensionPlugins()
       : await listExtensionPluginDirectories();

@@ -3,19 +3,43 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { startAgentSkills } from './vivi-vos-skills.mjs';
 import { startVosAsrBridge } from './vivi-vos-asr.mjs';
 import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
-import { certFingerprint, vosOAuthRequest, vosOrigin, vosRequest, workspaceApp, workspacePath } from './vivi-vos-client.mjs';
+import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => app.isPackaged ? app.getAppPath()
   : path.basename(moduleDir) === 'dist-bundle' ? path.dirname(moduleDir) : moduleDir;
-const workspaceWindows = new Map();
+
 const managerPath = () => path.join(projectDir(), 'vivi-vos-hosts.html');
 const file = () => path.join(app.getPath('userData'), 'vivi-vos-hosts.json');
 const instances = new Map();
 const contexts = new Map();
 let manager;
+let agentSkills;
+
+async function skillCall(host, route, options) {
+  let token = await platformToken(host);
+  if (route.startsWith('/app/com.ictrek.hybrag/')) {
+    const response = await hostSession(host).fetch(host.origin + '/app/com.ictrek.hybrag/api/v1/auth/vos-token-exchange', {
+      method: 'POST', redirect: 'error', headers: {authorization: 'Bearer '+token}, signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('HybRAG authentication failed');
+    token = (await response.json()).token;
+    if (!token || typeof token !== 'string') throw new Error('HybRAG token unavailable');
+  }
+  return client(host,route,{...options,token});
+}
+async function approveSkill(host, id) {
+  const zh = app.getLocale().startsWith('zh');
+  const { response } = await dialog.showMessageBox({
+    message: zh ? '允许本机会话访问此应用的数据？' : 'Allow this local session to access app data?',
+    detail: [host.name,host.origin,host.username,id].join(' · '),
+    buttons: zh ? ['取消','允许一次'] : ['Cancel','Allow once'], defaultId:0,cancelId:0,
+  });
+  return response === 1;
+}
 let writes = Promise.resolve();
 
 async function loadHosts() {
@@ -40,6 +64,7 @@ function changeHosts(change) {
     return next;
   });
   writes = result.catch(() => {});
+  void result.then(() => agentSkills?.refresh()).catch(() => {});
   return result;
 }
 
@@ -59,16 +84,6 @@ function configureCertificates(partition, host) {
 function hostSession(host) {
   const partition = session.fromPartition('persist:vivi-vos-' + host.id);
   configureCertificates(partition, host);
-  partition.webRequest.onBeforeSendHeaders({ urls: [host.origin + workspacePath + '*'] }, (details, callback) => {
-    if (details.resourceType === 'mainFrame' && workspaceWindows.get(details.webContentsId)?.id === host.id) {
-      const headers = details.requestHeaders;
-      for (const key of Object.keys(headers)) {
-        if (key.toLowerCase() === 'sec-fetch-dest') delete headers[key];
-      }
-      headers['Sec-Fetch-Dest'] = 'iframe';
-    }
-    callback({ requestHeaders: details.requestHeaders });
-  });
   return partition;
 }
 
@@ -98,7 +113,7 @@ function client(host, route, options) {
   return vosRequest(partition.fetch.bind(partition), host.origin, route, options);
 }
 
-function openRemote(host, route, workspace = false) {
+function openRemote(host, route) {
   const key = host.id + ':' + route;
   const existing = instances.get(key);
   if (existing && !existing.isDestroyed()) { existing.focus(); return; }
@@ -107,11 +122,9 @@ function openRemote(host, route, workspace = false) {
     width: 1280, height: 840,
     webPreferences: {
       session: hostSession(host), contextIsolation: true, sandbox: true, nodeIntegration: false,
-      ...(workspace ? { preload: path.join(projectDir(), 'vivi-vos-workspace-preload.cjs') } : {}),
     },
   });
   instances.set(key, win);
-  if (workspace) workspaceWindows.set(win.webContents.id, host);
   win.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const target = new URL(url);
@@ -127,33 +140,12 @@ function openRemote(host, route, workspace = false) {
   };
   win.webContents.on('will-navigate', sameOrigin);
   win.webContents.on('will-redirect', sameOrigin);
-  const webId = win.webContents.id;
-  win.on('closed', () => { instances.delete(key); workspaceWindows.delete(webId); });
-  void win.loadURL(new URL(route, host.origin).href, workspace
-    ? { extraHeaders: 'Sec-Fetch-Dest: iframe\n' } : {}).catch(() => {
+
+  win.on('closed', () => { instances.delete(key); });
+  void win.loadURL(new URL(route, host.origin).href).catch(() => {
       if (!win.isDestroyed()) void dialog.showMessageBox(win, { message: 'Could not open ' + host.name, detail: 'Check its network and TLS certificate.' });
     });
 }
-
-ipcMain.handle('vivi:vos-oauth', async (event, kind, request) => {
-  const host = workspaceWindows.get(event.sender.id);
-  if (!host || event.senderFrame !== event.sender.mainFrame || !event.senderFrame) throw new Error('Unknown VOS workspace.');
-  const url = new URL(event.senderFrame.url);
-  if (url.origin !== host.origin || url.pathname !== workspacePath) throw new Error('Unknown VOS workspace origin.');
-  if (kind === 'locale') return { locale: app.getLocale() };
-  const validated = vosOAuthRequest(request, kind);
-  if (kind === 'token') {
-    const reply = await client(host, '/v1000/oauth2/token', { form: validated });
-    return reply.data?.access_token ? reply.data : reply;
-  }
-  const reply = await client(host, '/v1000/oauth2/authorize/confirm', { token: await platformToken(host), json: validated });
-  const result = new URL(reply?.data?.redirect_url);
-  if (result.origin !== 'https://app.vos-platform.internal' || result.pathname !== '/callback' ||
-      result.searchParams.get('state') !== validated.state || !result.searchParams.get('code')) {
-    throw new Error('VOS returned an invalid authorization callback.');
-  }
-  return { state: validated.state, code: result.searchParams.get('code') };
-});
 
 ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   if (!manager || event.sender !== manager.webContents || !event.senderFrame ||
@@ -211,9 +203,6 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     if (!Array.isArray(next)) return next;
     contexts.delete(updated.id);
     if (fresh) contexts.set(updated.id, fresh);
-    for (const [id, active] of workspaceWindows) {
-      if (active.id === updated.id) workspaceWindows.set(id, updated);
-    }
     hostSession(updated);
     return publicHosts(next);
   }
@@ -225,6 +214,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     await hostSession(host).clearStorageData();
     return publicHosts(await changeHosts((items) => items.filter((item) => item.id !== host.id)));
   }
+  if (command === 'refresh-skills') return agentSkills?.refresh();
   if (command === 'probe') {
     await client(host, '/ping', { expectJson: false });
     if (!host.password) return { online: true, apps: [], models: [], signedIn: false };
@@ -246,15 +236,14 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     return { online: true, signedIn: true, apps, models, catalogError };
   }
   if (command === 'portal') return openRemote(host, '/');
-  if (['workspace', 'bots', 'diagnostics'].includes(command)) {
-    return openHostPage(host, command);
-  }
   const call = async (route, options) => client(host, route, { ...options, token: await platformToken(host) });
   if (command === 'diagnostic-prompt') {
     const id = vosAppId(data.appId);
+    const skill = agentSkills?.nameFor(host.id,id);
+    if (!skill) throw new Error(app.getLocale().startsWith('zh') ? '请刷新主机应用列表后重试。' : 'Refresh the host app list first.');
     const prompt = app.getLocale().startsWith('zh')
-      ? `排查这台 VOS 上的应用 ${id}。先用 vos_diagnostics 读取应用状态、工作流阶段和应用日志，再区分平台、容器、依赖服务和应用自身问题。报告证据、影响和最小修复方案。需要变更时，生成待确认的修复提案。`
-      : `Diagnose ${id} on this VOS host. Use vos_diagnostics to inspect app state, workflow progress, and logs. Identify whether the fault is in VOS, containers, dependencies, or the app. Report evidence, impact, and the smallest repair. Propose any change for confirmation.`;
+      ? `排查这台 VOS 上的应用 ${id}。先用技能 ${skill} 读取应用状态和错误，再区分平台、容器、依赖服务和应用自身问题。报告证据、影响和最小修复方案。需要变更时，生成待确认的修复提案。`
+      : `Diagnose ${id} on this VOS host. Use skill ${skill} to inspect app state and errors. Identify whether the fault is in VOS, containers, dependencies, or the app. Report evidence, impact, and the smallest repair. Propose any change for confirmation.`;
     clipboard.writeText(prompt);
     return;
   }
@@ -290,24 +279,16 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   throw new Error('Unknown VOS hosts command.');
 });
 
-function openHostPage(host, command) {
-  const settings = { bots: '?settings=im-bot', diagnostics: '?settings=vos-diagnostics' }[command] ?? '';
-  const route = host.password ? workspacePath + settings : '/#/app/app-drawer/' + workspaceApp + '/openchamber';
-  return openRemote(host, route, Boolean(host.password));
-}
-
 export async function desktopVosSettings({ action, locale, id }) {
   if (action === 'manage') return showVosHosts(locale);
   const hosts = await loadHosts();
   if (action === 'list') return hosts.map(({ id, name, username, origin }) => ({ id, name, username, origin }));
-  const host = hosts.find((item) => item.id === id);
-  if (!host || (!host.password && action !== 'workspace')) throw new Error('VOS_LOGIN_REQUIRED');
-  if (!['bots', 'diagnostics', 'workspace'].includes(action)) throw new Error('Unknown VOS action');
-  return openHostPage(host, action);
+  if (action === 'diagnostics' && hosts.some(host => host.id === id)) return showVosHosts(locale, id);
+  throw new Error('Unknown VOS action');
 }
 
-export function showVosHosts(locale = app.getLocale()) {
-  if (manager && !manager.isDestroyed()) { manager.focus(); return; }
+export function showVosHosts(locale = app.getLocale(), inspectId) {
+  if (manager && !manager.isDestroyed()) { manager.focus(); manager.webContents.send('vivi:inspect', inspectId); return; }
   manager = new BrowserWindow({
     title: 'ViviChamber · VOS',
     width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
@@ -320,6 +301,7 @@ export function showVosHosts(locale = app.getLocale()) {
   manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   manager.webContents.on('will-navigate', (event) => event.preventDefault());
   manager.on('closed', () => { manager = undefined; });
+  if (inspectId) manager.webContents.once('did-finish-load', () => manager?.webContents.send('vivi:inspect', inspectId));
   void manager.loadFile(managerPath());
 }
 
@@ -327,6 +309,12 @@ let asrBridge;
 
 export async function configureVosAsr() {
   if (asrBridge) return;
+  const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
+  agentSkills = await startAgentSkills({
+    root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
+    hosts:loadHosts, call:skillCall, approve:approveSkill,
+  }).catch(() => undefined);
+  void agentSkills?.refresh().catch(() => {});
   asrBridge = await startVosAsrBridge({
     hosts: loadHosts,
     async request(host, route, { method = 'GET', body, headers, signal } = {}) {

@@ -584,7 +584,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       case 'vos-guide':
       case 'vos-api-operations':
       case 'vos-diagnostics':
-        return <VosSettingsPage page={slug} />;
+        return <VosSettingsPage page={slug} onClose={onClose} />;
       case 'account':
         return <AccountPage />;
       case 'routing':
@@ -607,7 +607,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       default:
         return null;
     }
-  }, [openChamberSectionBySlug, renderUnavailable, runtimeCtx, t]);
+  }, [onClose, openChamberSectionBySlug, renderUnavailable, runtimeCtx, t]);
 
   React.useEffect(() => {
     if (!isMobile) {

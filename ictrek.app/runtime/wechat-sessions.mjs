@@ -44,10 +44,11 @@ export function addWechatSession(state, session) {
   return entry;
 }
 
-export function wechatSessionList(state) {
+export function wechatSessionList(state, channel = "wechat") {
+  if (channel !== "wechat" && !state.sessions.length) return "还没有会话。发送 /新会话 开始聊天。";
   if (!state.sessions.length) return "还没有微信会话。发送 /新会话 开始聊天，或发送 /报销 开始报销。";
   const rows = state.sessions.map(session =>
-    `${session.number}. ${session.reimbursement ? "微信报销" : "微信聊天"}${state.current === session.id ? "（当前）" : ""}`);
+    `${session.number}. ${session.reimbursement ? "微信报销" : channel === "wechat" ? "微信聊天" : channel}${state.current === session.id ? "（当前）" : ""}`);
   return [rows.join("\n"), "发送 /切换 编号 继续对应会话，例如 /切换 1。发送 /新会话 开始独立对话。"].join("\n\n");
 }
 

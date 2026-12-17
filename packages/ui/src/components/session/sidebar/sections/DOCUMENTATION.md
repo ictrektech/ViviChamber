@@ -83,7 +83,7 @@ with its named pin lists. How the rows are drawn stays with the row model
   order does not matter. The section's one choice is about projects: with "Also show
   under projects" off (`claims`), its works leave their projects; on, they stay
   there too and leave them only during a search. Pinned and In work have the
-  same choice (`keepPinnedInPlace`, on by default; `keepWorkInPlace`, off by
+  same choice (`keepPinnedInPlace`, on by default; `keepWorkInPlace`, on by
   default). With "Also in work" on Pinned they can share a work; In work never takes
   a pinned one out of its project, so their order decides nothing. Projects lists what no section took out and no group of
   projects took, wherever it stands in the order.

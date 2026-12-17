@@ -19,7 +19,7 @@ const icons = new Map(await Promise.all(
 ));
 const styles = await readFile(new URL("./bot-page.css", import.meta.url), "utf8");
 
-export function botPage(base, runtime, locale) {
+export function botPage(base, runtime, locale, desktop = false) {
   const chinese = locale === "zh";
   const labels = chinese ? {
     title: "IM 机器人", enabled: "启用机器人", token: "机器人令牌或应用密钥", sender: "允许的发送者 ID", channel: "平台", chat: "会话 ID", appId: "应用 ID", qr: "获取微信登录二维码", verify: "提交验证码", code: "手机验证码", paired: "扫码已确认，保存后启用。", expired: "二维码已失效，请重新获取。", sessionExpired: "微信连接已失效。请重新扫码，确认后点击保存。", wechatSessions: "微信会话", wechatChat: "微信聊天", wechatReport: "微信报销", current: "（当前）", legacySession: "（历史）",
@@ -51,9 +51,10 @@ export function botPage(base, runtime, locale) {
     hint: "The bot answers text from the allowed sender in the configured conversation. Telegram uses private messages. Use a dedicated conversation on the other platforms. Leave the credential blank to keep it. Disabling a bot clears its credential.",
   };
   return `<!doctype html><html lang="${chinese ? "zh-CN" : "en"}"><meta charset="utf-8">
+${desktop ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">` : ""}
 <meta name="viewport" content="width=device-width"><title>${labels.title}</title>
 <style>${styles}</style>
-<a href="${base}">OpenChamber</a><h1>${labels.title}</h1>
+${desktop ? "" : `<a href="${base}">OpenChamber</a><h1>${labels.title}</h1>`}
 <section id="platforms" aria-labelledby="platform-heading">
 <h2 id="platform-heading">${labels.browse}</h2><p class="description">${labels.choose}</p>
 <div class="channels">${channels.map(([id, icon, zh, en, zhNote, enNote]) => `
@@ -95,7 +96,19 @@ export function botPage(base, runtime, locale) {
 </form>
 </section>
 <script>window.__OPENCHAMBER_VOS_BASE__ = ${JSON.stringify(base)};</script>
-<script src="${base}_vos/bridge.js"></script>
+${desktop ? `<script>
+const openchamberVosReady = Promise.resolve();
+window.fetch = (route, options = {}) => new Promise((resolve, reject) => {
+  const pipe = new MessageChannel();
+  const timer = setTimeout(() => { pipe.port1.close(); reject(new Error('Timeout')); }, 45000);
+  pipe.port1.onmessage = ({data}) => {
+    clearTimeout(timer);
+    pipe.port1.close();
+    resolve({ok: data.ok, json: async () => data.value});
+  };
+  parent.postMessage({kind:'local-im', route, method: options.method || 'GET', body: options.body && JSON.parse(options.body)}, '*', [pipe.port2]);
+});
+</script>` : `<script src="${base}_vos/bridge.js"></script>`}
 <script>
 (() => {
   const runtime = ${JSON.stringify(runtime)};
@@ -235,9 +248,10 @@ export function botPage(base, runtime, locale) {
     for (const session of sessions) {
       const row = document.createElement("li");
       const link = document.createElement("a");
-      const url = new URL(window.__OPENCHAMBER_VOS_BASE__, window.location.origin);
+      const url = new URL(window.__OPENCHAMBER_VOS_BASE__, ${desktop ? '"https://local.invalid/"' : 'window.location.origin'});
       url.searchParams.set("session", session.id);
-      link.href = url;
+      if (${desktop}) link.onclick = () => parent.postMessage({kind:'local-session', id:session.id}, '*');
+      else link.href = url;
       link.target = "_parent";
       link.textContent = (session.number ? session.number + ". " : "") +
         (session.reimbursement ? text.wechatReport : text.wechatChat) +
@@ -296,7 +310,7 @@ export function botPage(base, runtime, locale) {
       for (const key of ["sender", "chat", "appId"]) field(key).value = config[key] ?? "";
       showWeChatAccount(config.sender);
       showWeChatSessions(config.sessions ?? []);
-      if (channel === "wechat") void showLegacyWeChatSessions(config.sessions ?? [], version);
+      if (!${desktop} && channel === "wechat") void showLegacyWeChatSessions(config.sessions ?? [], version);
       loaded = true;
       connection.disabled = false;
       modelFields.disabled = false;

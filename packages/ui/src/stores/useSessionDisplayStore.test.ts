@@ -184,3 +184,7 @@ test('a reload restores hidden machines synchronously from local storage', async
     useSessionDisplayStore.setState(initialState);
   }
 });
+
+test('active sessions remain visible in their project by default', () => {
+  expect(useSessionDisplayStore.getInitialState().keepWorkInPlace).toBe(true);
+});

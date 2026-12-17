@@ -1,5 +1,5 @@
 import { canReuseManagedOpenCodePreflight } from './opencode-readiness.mjs';
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { app, safeStorage, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, screen, session, shell, systemPreferences, webContents } from 'electron';
 import contextMenu from 'electron-context-menu';
 import log from 'electron-log/main.js';
 import dgram from 'node:dgram';
@@ -1358,6 +1358,7 @@ const spawnLocalServer = async () => {
   state.serverHandle = handle;
   resolveServerHandle(handle);
   state.sidecarUrl = url;
+  void startLocalBots().catch(() => log.warn('Local IM startup failed'));
   if (state.bootStatusSnapshot) emitToWindow(state.mainWindow, 'openchamber:boot-session-status-ready');
   recordElectronStartupPerformance('electron.server.ready', {
     durationMs: performance.now() - serverStartedAt,
@@ -3413,6 +3414,29 @@ const fileDownloadSink = createFileDownloadSink({
   replaceFile: replaceFileWithRetry,
 });
 
+let localBots;
+function startLocalBots() {
+  if (!localBots) {
+    const root = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(app.getAppPath(), '../../ictrek.app/runtime');
+    localBots = import(pathToFileURL(path.join(root, 'bot-desktop.mjs')).href).then(({ desktopBots }) => desktopBots({
+      home: path.join(app.getPath('userData'), 'im-bots'),
+      storage: safeStorage,
+      async openCode(route, body, method) {
+        if (!state.sidecarUrl) throw new Error('Local agent unavailable');
+        const response = await fetch(new URL(route, state.sidecarUrl), {
+          redirect: 'error', signal: AbortSignal.timeout(30000),
+          headers: {authorization: 'Bearer ' + readDesktopLocalClientToken(), 'content-type': 'application/json'},
+          method: body ? method : 'GET', body: body && JSON.stringify(body),
+        });
+        if (!response.ok) throw Object.assign(new Error('Local agent request failed'), {status: response.status});
+        const text = await response.text();
+        return text ? JSON.parse(text) : undefined;
+      },
+    })).catch(error => { localBots = undefined; throw error; });
+  }
+  return localBots;
+}
+
 const handleInvoke = async (browserWindow, command, args = {}, senderWebContents = null) => {
   if (command.startsWith('desktop_server_')) return serverServiceCommands(command, args);
   if (contextWindows.handles(command)) return contextWindows.invoke(browserWindow, command, args);
@@ -3420,6 +3444,9 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
   if (fileDownloadSink.handles(command)) return fileDownloadSink.invoke(browserWindow, command, args, senderWebContents);
   if (remoteHosts.intercepts(browserWindow, command, args)) return remoteHosts.answer(command, args);
   switch (command) {
+    case 'desktop_local_im':
+      if (!isLocalSender(senderWebContents) || !state.sidecarUrl) throw new Error('Local desktop required');
+      return (await startLocalBots())(args);
     case 'desktop_vos_settings':
       return desktopVosSettings(args);
     case 'desktop_collect_local_diagnostics':

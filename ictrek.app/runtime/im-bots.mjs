@@ -15,10 +15,12 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+export function createBotRuntime(desktop) {
+const home = desktop?.home ?? process.env.HOME;
 const capability = process.env.OPENCHAMBER_VOS_CAPABILITY_URL;
 const web = `http://${process.env.VH_TENANT_IP}:${process.env.PORT}`;
-const workspace = join(process.env.HOME, "workspace");
-const reimbursementState = join(process.env.HOME, ".openchamber-vos-wechat-reimbursement.json");
+const workspace = join(home, "workspace");
+const reimbursementState = join(home, ".openchamber-vos-wechat-reimbursement.json");
 const recordsFrom = rows => Array.isArray(rows) ? rows : [];
 const reimbursementPermissions = ["question", "openchamber_render", "openchamber_secret"]
   .map(action => ({ action, resource: "*", effect: "deny" }));
@@ -31,6 +33,7 @@ async function readJson(endpoint, options) {
 }
 
 async function openCode(path, body, method = "POST") {
+  if (desktop) return desktop.openCode(path, body, method);
   const response = await fetch(web + path, Object.assign({ redirect: "error", signal: AbortSignal.timeout(30_000) },
                     body ? { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined));
   if (!response.ok) {
@@ -45,7 +48,7 @@ const dataFrom = payload => payload?.data ?? payload;
 const schedulerProviders = new Set(["v-scheduler", "v-scheduler-responses", "v-scheduler-anthropic"]);
 
 async function modelAuthorizationError(provider) {
-  if (!schedulerProviders.has(provider)) return;
+  if (desktop || !schedulerProviders.has(provider)) return;
   const response = await fetch(`${capability}/im-bot/model-auth`, {
     redirect: "error",
     headers: { authorization: `Bearer ${process.env.OPENCHAMBER_VOS_CAPABILITY}` },
@@ -67,16 +70,17 @@ async function modelAuthorizationError(provider) {
 }
 
 function currentSettings(channel) {
+  if (desktop) return desktop.read(channel);
   return readJson(`${capability}/im-bot/config?channel=${channel}`, {
     headers: { authorization: `Bearer ${process.env.OPENCHAMBER_VOS_CAPABILITY}` },
     signal: AbortSignal.timeout(5000),
   });
 }
 
-async function createWechatSession(state, file, settings, reimbursement) {
+async function createWechatSession(state, file, settings, reimbursement, channel) {
   const created = dataFrom(await openCode("/api/openchamber/sessions", {
     projectId: "openchamber:chats",
-    title: `${reimbursement ? "微信报销" : "微信聊天"} ${nextWechatSessionNumber(state)}`,
+    title: `${reimbursement ? "微信报销" : channel === "wechat" ? "微信聊天" : channel} ${nextWechatSessionNumber(state)}`,
     providerID: settings.provider,
     modelID: settings.model,
     variant: settings.variant || undefined,
@@ -110,16 +114,18 @@ async function reply(channel, transport, settings, message, connection) {
   const text = isString(message.text) ? message.text.trim() : "";
   const privateWechat = channel === "wechat" && message.chat.id === message.sender && Boolean(message.chat.context);
   if (!text && !(privateWechat && message.materials?.length)) return;
-  const owner = privateWechat ? wechatSessionOwner(settings) : undefined;
-  const wechatSessionsFile = privateWechat ? wechatSessionIndexFile(process.env.HOME, owner) : undefined;
+  const owner = privateWechat ? wechatSessionOwner(settings) : desktop && channel !== "wechat"
+    ? wechatSessionOwner({sender: JSON.stringify([channel, connection, settings.sender, message.room ?? message.chat?.id ?? message.chat])})
+    : undefined;
+  const wechatSessionsFile = owner ? wechatSessionIndexFile(home, owner) : undefined;
   try {
     const command = privateWechat ? reimbursementCommand(text) : undefined;
     const legacy = privateWechat ? await activeReimbursement(reimbursementState, wechatLegacyConnection(settings), workspace) : undefined;
-    const state = privateWechat ? await readWechatSessions(wechatSessionsFile, owner, legacy) : undefined;
+    const state = owner ? await readWechatSessions(wechatSessionsFile, owner, legacy) : undefined;
     const active = currentWechatSession(state);
-    const action = privateWechat ? wechatSessionCommand(text) : undefined;
+    const action = owner ? wechatSessionCommand(text) : undefined;
     if (action?.action === "list") {
-      for (const part of wechatSessionList(state).match(/[\s\S]{1,1700}/gu) ?? []) {
+      for (const part of wechatSessionList(state, channel).match(/[\s\S]{1,1700}/gu) ?? []) {
         await transport.send(settings, message.chat, part);
       }
       return;
@@ -137,8 +143,8 @@ async function reply(channel, transport, settings, message, connection) {
       return;
     }
     if (action?.action === "new") {
-      const session = await createWechatSession(state, wechatSessionsFile, settings, false);
-      await transport.send(settings, message.chat, `已新建微信会话 ${session.number}。发送 /会话 查看或切换会话。`);
+      const session = await createWechatSession(state, wechatSessionsFile, settings, false, channel);
+      await transport.send(settings, message.chat, `已新建会话 ${session.number}。发送 /会话 查看或切换会话。`);
       return;
     }
     if (privateWechat && /^\/(?:取消报销|取消報銷|cancel-reimbursement)$/iu.test(text)) {
@@ -165,7 +171,7 @@ async function reply(channel, transport, settings, message, connection) {
     }
     let previousSession = active && active.reimbursement === reimbursement ? active : undefined;
     if (startOnly) previousSession = await usableWechatSession(state, wechatSessionsFile, previousSession);
-    const session = state ? previousSession ?? await createWechatSession(state, wechatSessionsFile, settings, reimbursement) : undefined;
+    const session = state ? previousSession ?? await createWechatSession(state, wechatSessionsFile, settings, reimbursement, channel) : undefined;
     const directory = session?.directory ?? workspace;
     const id = session?.id ?? dataFrom(await openCode("/api/session", {
       title: channel,
@@ -198,7 +204,7 @@ async function reply(channel, transport, settings, message, connection) {
       const { paths, failed } = await receiveReimbursementMaterials(directory, message.materials);
       if (failed) await transport.send(settings, message.chat, `${failed} 个附件未能接收。请重新发送，单个文件最大 10 MiB。`);
       prompt = [
-        "使用报销技能。先阅读 /usr/local/lib/openchamber/vos-skills/reimbursement/SKILL.md 并按该流程操作。",
+        desktop ? "使用本机 reimbursement 技能，按其流程处理报销。" : "使用报销技能。先阅读 /usr/local/lib/openchamber/vos-skills/reimbursement/SKILL.md 并按该流程操作。",
         "用户只看得到微信纯文本。用普通文字展示预览或提问并结束本轮，等待下一条微信消息。不要调用网页交互工具。",
         previousSession ? "继续使用本会话已有的报销编号。" : "为此微信会话建立独立的报销申请。",
         confirmed
@@ -220,6 +226,7 @@ async function reply(channel, transport, settings, message, connection) {
         return (record.content ?? row.parts ?? record.parts ?? []).filter(part => part.type === "text").map(part => part.text);
       }).join("\n");
       if (!result) throw new Error("No text reply");
+      if (desktop && !await desktop.isCurrent(channel, settings)) return;
       const latest = reimbursement ? await currentSettings(channel) : settings;
       if (reimbursement && (!latest.enabled || latest.sender !== settings.sender || botConnection(latest) !== connection)) return;
       for (const [index, part] of (result.match(/[\s\S]{1,1700}/gu) ?? []).slice(0, channel === "qq" ? 4 : undefined).entries()) {
@@ -231,7 +238,7 @@ async function reply(channel, transport, settings, message, connection) {
         if (oversized) {
           const title = session?.number ? `「微信报销 ${session.number}」` : "本次微信报销会话";
           await transport.send(settings, message.chat, [
-            `有文件超过微信单文件 10 MiB 上限。请用原 VOS 账户打开 OpenChamber，在${title}的文件面板下载。`,
+            `有文件超过微信单文件 10 MiB 上限。${desktop ? "请打开本机 ViviChamber" : "请用原 VOS 账户打开 OpenChamber"}，在${title}的文件面板下载。`,
             latest.appUrl,
           ].filter(Boolean).join("\n"));
         }
@@ -244,7 +251,7 @@ async function reply(channel, transport, settings, message, connection) {
     }
     throw new Error("OpenCode did not finish in time");
   } catch {
-    await transport.send(settings, message.chat, channel === "wechat"
+    await transport.send(settings, message.chat, desktop ? "ViviChamber 未能完成此请求。请检查本机的会话和模型设置。" : channel === "wechat"
       ? "OpenChamber 未能完成此请求。请在 VOS 中检查会话与模型，再重试。"
       : "OpenChamber could not complete this request. Check the session and model in VOS.");
   }
@@ -258,7 +265,7 @@ function advanceCursor(previous, next) {
 }
 
 async function follow(channel, transport) {
-  const stateFile = join(process.env.HOME, `.openchamber-vos-${channel}.json`);
+  const stateFile = join(home, `.openchamber-vos-${channel}.json`);
   let state = {};
   try {
     state = JSON.parse(await readFile(stateFile, "utf8"));
@@ -280,7 +287,8 @@ async function follow(channel, transport) {
         if (channel === "wechat") {
           const expired = !incoming;
           if (expired ? wechatExpired !== connection : wechatExpired === connection) {
-            await readJson(`${capability}/im-bot/wechat-status`, {
+            if (desktop) desktop.expired = expired ? connection : undefined;
+            else await readJson(`${capability}/im-bot/wechat-status`, {
               method: "POST",
               headers: { authorization: `Bearer ${process.env.OPENCHAMBER_VOS_CAPABILITY}`, "content-type": "application/json" },
               body: JSON.stringify({ connection, expired }),
@@ -291,6 +299,7 @@ async function follow(channel, transport) {
           if (expired) delay = 30_000;
         }
         for (const message of incoming ?? []) {
+          if (desktop && !(await desktop.isCurrent(channel, settings))) break;
           if (message.cursor === undefined) continue;
           const recent = transport.close && state.connection === connection ? state.recent ?? [] : [];
           if (recent.includes(message.cursor)) continue;
@@ -311,4 +320,7 @@ async function follow(channel, transport) {
   }
 }
 
-await Promise.all(Object.entries({ ...botTransports, ...socketBots, wechat }).map(([channel, transport]) => follow(channel, transport)));
+return { reply, start: () => Promise.all(Object.entries({ ...botTransports, ...socketBots, wechat }).map(([channel, transport]) => follow(channel, transport))) };
+}
+
+if (process.env.OPENCHAMBER_VOS_CAPABILITY_URL && process.argv[1]?.endsWith("im-bots.mjs")) await createBotRuntime().start();

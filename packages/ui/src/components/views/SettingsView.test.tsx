@@ -126,6 +126,7 @@ describe('SettingsView voice search availability', () => {
       __OPENCHAMBER_LOCAL_ORIGIN__: 'http://127.0.0.1:3100',
       __OPENCHAMBER_DESKTOP__: {
         invoke: async (command: string, args: Record<string, string>) => {
+          if (command === 'desktop_local_im') return '<button>WeChat</button>';
           if (command !== 'desktop_vos_settings') return null;
           calls.push(args);
           return [{ id: 'test', name: 'Lab', origin: 'https://vos.test', username: 'alice' }];
@@ -135,14 +136,13 @@ describe('SettingsView voice search availability', () => {
     const previous = useUIStore.getState().settingsPage;
     try {
       await act(async () => root.render(<I18nProvider><SettingsView visiblePageSlugs={['vos-hosts', 'im-bot', 'vos-diagnostics']} /></I18nProvider>));
-      for (const [title, action] of [['VOS hosts', 'Open workspace'], ['IM bot', 'IM bot'], ['Diagnostics and repair', 'Diagnostics and repair']]) {
-        const buttons = (label: string) => Array.from(host.querySelectorAll('button')).filter(item => item.textContent?.trim() === label);
-        expect(buttons(title).length).toBeGreaterThan(0);
-        await act(async () => buttons(title)[0].click());
-        expect(host.textContent).toContain('alice');
-        await act(async () => buttons(action).at(-1)?.click());
-      }
-      expect(calls.filter(call => call.id === 'test').map(call => call.action)).toEqual(['workspace', 'bots', 'diagnostics']);
+      const buttons = (label: string) => Array.from(host.querySelectorAll('button')).filter(item => item.textContent?.trim() === label);
+      await act(async () => buttons('IM bot')[0].click());
+      expect(host.querySelector('iframe')?.getAttribute('srcdoc')).toContain('WeChat');
+      expect(calls).toHaveLength(0);
+      await act(async () => buttons('VOS hosts')[0].click());
+      expect(host.textContent).toContain('alice');
+      expect(buttons('Open workspace')).toHaveLength(0);
     } finally {
       await act(async () => { useUIStore.setState({ settingsPage: previous }); });
     }

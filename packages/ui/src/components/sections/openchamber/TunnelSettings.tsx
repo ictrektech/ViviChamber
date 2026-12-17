@@ -934,9 +934,13 @@ export const TunnelSettings: React.FC = () => {
           return;
         }
         setState('error');
-        setErrorMessage(data.error || t('settings.openchamber.tunnel.toast.startFailed'));
+        const reason = data.error || t('settings.openchamber.tunnel.toast.startFailed');
+        const message = reason.startsWith('Cloudflare quick tunnel rate limit') ? t('settings.page.quickTunnel.rateLimit')
+          : reason.startsWith('Cloudflare quick tunnel API unavailable') ? t('settings.page.quickTunnel.api')
+          : reason.startsWith('Cloudflare did not register') ? t('settings.page.quickTunnel.edge') : reason;
+        setErrorMessage(message);
         setApprovalUrl(data.approvalUrl ?? null);
-        toast.error(data.error || t('settings.openchamber.tunnel.toast.startFailed'));
+        toast.error(message);
         return;
       }
 

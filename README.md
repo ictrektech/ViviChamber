@@ -222,8 +222,12 @@ In the VOS workspace, open the menu on a waiting steering message to edit it, de
 
 ### ViviChamber desktop for VOS
 
-The fork’s macOS and Windows build adds **File → VOS Hosts** for opening VOS
-workspaces under the selected host and account. For connection setup,
+In **Settings → OpenChamber → IM bot**, connect messaging directly to the
+local agent. Type `@` in the current chat to select a skill. **File → VOS Hosts**
+optionally adds host-specific apps and models without switching workspaces.
+在「设置 → OpenChamber → IM 机器人」绑定本机智能体。在当前对话输入 `@`
+选择技能。需要主机应用和模型时，再从「文件 → VOS 主机」添加账号。
+For connection setup,
 certificate fingerprints, and installer builds, see the
 [ViviChamber desktop guide](packages/electron/README.md#vivichamber).
 

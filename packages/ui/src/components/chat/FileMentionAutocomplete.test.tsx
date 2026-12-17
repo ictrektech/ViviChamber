@@ -376,3 +376,28 @@ test('VOS skill mentions keep their selection while file search settles', async 
     ['reimbursement', undefined],
   ]);
 });
+
+test('desktop @ selects a local skill or an app for the chosen host in the current composer', async () => {
+  Object.assign(window, {
+    __OPENCHAMBER_ELECTRON__: {runtime:'electron'},
+    __OPENCHAMBER_LOCAL_ORIGIN__: 'http://localhost',
+    __OPENCHAMBER_API_BASE_URL__: 'http://localhost',
+  });
+  const { useSkillsStore } = await import('@/stores/useSkillsStore');
+  const before = useSkillsStore.getState();
+  restore.push(() => useSkillsStore.setState(before, true));
+  const skills = ['reimbursement','vivi-hybrag-abcdef123456','vivi-hybrag-123456abcdef'].map((name,index)=>({
+    name,id:name,path:name,scope:'user' as const,source:'opencode' as const,
+    description:index ? 'Host '+index+' · 知识库 HybRAG · VOS com.ictrek.hybrag' : '报销',
+  }));
+  useSkillsStore.setState({skillsByDirectory:{[directory]:skills},loadSkills:async()=>true});
+  const selected:string[]=[];
+  const pick = (name:string) => { selected.push(name); };
+  await type('知识库',pick);
+  const second = Array.from(host.querySelectorAll('button')).find(row=>row.textContent?.includes('Host 2'));
+  expect(second).toBeDefined();
+  await act(async()=>second?.click());
+  await type('报销',pick);
+  await act(async()=>handle.current?.handleKeyDown('Tab'));
+  expect(selected).toEqual(['vivi-hybrag-123456abcdef','reimbursement']);
+});

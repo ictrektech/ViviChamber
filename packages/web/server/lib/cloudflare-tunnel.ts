@@ -361,32 +361,24 @@ export async function startCloudflareQuickTunnel({ originUrl }: { originUrl: str
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-cf-'));
 
-  const child = spawnCloudflared(['tunnel', '--url', originUrl], { HOME: tempDir }, cfCheck.path);
+  const child = spawnCloudflared(['tunnel', '--protocol', 'http2', '--url', originUrl], { HOME: tempDir }, cfCheck.path);
 
   let publicUrl: string | null = null;
   let tunnelReady = false;
+  let startupFailure: string | undefined;
 
-  const onData = (chunk: Buffer, isStderr: boolean) => {
-    const text = chunk.toString('utf8');
-
-    if (!tunnelReady) {
-      const match = text.match(TRY_CF_URL_REGEX);
-      if (match) {
-        publicUrl = match[0];
-        tunnelReady = true;
-      }
-    }
-
-    process.stderr.write(isStderr ? text : '');
+  const inspect = () => {
+    let tail = '';
+    return (chunk: Buffer) => {
+      tail = (tail + chunk.toString('utf8')).slice(-16384);
+      if (/429 Too Many Requests|error code: 1015/i.test(tail)) startupFailure = 'Cloudflare quick tunnel rate limit (429). Try later or use a managed tunnel.';
+      else if (/failed to request quick tunnel/i.test(tail)) startupFailure = 'Cloudflare quick tunnel API unavailable. Check HTTPS access to api.trycloudflare.com.';
+      publicUrl ??= tail.match(TRY_CF_URL_REGEX)?.[0] ?? null;
+      if (/\bregistered tunnel connection\b/i.test(tail)) tunnelReady = true;
+    };
   };
-
-  child.stdout.on('data', (chunk) => onData(chunk, false));
-  child.stderr.on('data', (chunk) => onData(chunk, true));
-
-  child.on('error', (error) => {
-    console.error(`Cloudflared error: ${error.message}`);
-    cleanupTempDir();
-  });
+  child.stdout.on('data', inspect());
+  child.stderr.on('data', inspect());
 
   const cleanupTempDir = () => {
     try {
@@ -398,30 +390,25 @@ export async function startCloudflareQuickTunnel({ originUrl }: { originUrl: str
     }
   };
 
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      if (!publicUrl) {
-        interruptTunnelProcess(child);
-        cleanupTempDir();
-        reject(new Error('Tunnel URL not received within 30 seconds'));
-      }
-    }, DEFAULT_STARTUP_TIMEOUT_MS);
-
-    const checkReady = setInterval(() => {
-      if (publicUrl) {
-        clearTimeout(timeout);
-        clearInterval(checkReady);
-        resolve(null);
-      }
-    }, 100);
-
-    child.on('exit', (code) => {
+  await new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
       clearTimeout(timeout);
       clearInterval(checkReady);
+      if (error) reject(error);
+      else resolve();
+    };
+    const timeout = setTimeout(() => {
+      finish(new Error('Cloudflare did not register the tunnel. Check outbound TCP port 7844 and retry.'));
+      interruptTunnelProcess(child);
       cleanupTempDir();
-      if (code !== null && code !== 0) {
-        reject(new Error(`Cloudflared exited with code ${code}`));
-      }
+    }, DEFAULT_STARTUP_TIMEOUT_MS);
+    const checkReady = setInterval(() => {
+      if (publicUrl && tunnelReady) finish();
+    }, 100);
+    child.once('error', (error) => { cleanupTempDir(); finish(error); });
+    child.once('exit', (code) => {
+      cleanupTempDir();
+      finish(new Error(startupFailure ?? `Cloudflared exited with code ${code}`));
     });
   });
 

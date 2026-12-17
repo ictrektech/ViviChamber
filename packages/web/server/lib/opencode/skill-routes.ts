@@ -370,7 +370,13 @@ export const registerSkillRoutes = (app: Application, dependencies: SkillRouteOp
               content,
             };
           }
-          if (req.query.machineOnly === '1' && !isManagedSkillPath(location, null)) return null;
+          if (req.query.machineOnly === '1' && !isManagedSkillPath(location, null)) {
+            const desktopFile = process.env.OPENCHAMBER_VIVI_ASR_FILE;
+            if (!desktopFile) return null;
+            const root = path.join(path.dirname(desktopFile), 'vivi-agent', 'skills');
+            const relative = path.relative(root, location).split(path.sep);
+            if (relative.length !== 2 || relative[0] !== name || relative[1] !== 'SKILL.md' || name === '..') return null;
+          }
           const inferred = inferSkillScopeAndSourceFromPath(location, projectAncestors);
           const skill: ListedSkill = {
             name,

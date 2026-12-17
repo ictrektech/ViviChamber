@@ -55,7 +55,7 @@ function qrSvg(value) {
 <rect width="100%" height="100%" fill="white"/><path d="${marks.join("")}"/></svg>`;
 }
 
-export async function startWechatLogin(account) {
+export async function startWechatLogin(account, render = qrSvg) {
   const now = Date.now();
   for (const [id, session] of logins) if (session.expires < now || session.account === account) logins.delete(id);
   if (logins.size >= 100) throw new Error("Too many active WeChat login requests");
@@ -68,7 +68,7 @@ export async function startWechatLogin(account) {
   }
   const id = randomUUID();
   const image = /^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(content) ?
-    content : `data:image/svg+xml;base64,${Buffer.from(qrSvg(content)).toString("base64")}`;
+    content : `data:image/svg+xml;base64,${Buffer.from(await render(content)).toString("base64")}`;
   logins.set(id, { account, qrcode, origin: base, expires: now + 300_000 });
   return { id, image };
 }

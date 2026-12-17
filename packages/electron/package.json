@@ -89,7 +89,6 @@
       "vivi-vos-hosts.css",
       "vivi-vos-hosts-ui.js",
       "vivi-vos-hosts-preload.cjs",
-      "vivi-vos-workspace-preload.cjs",
       "!**/node_modules/**/*.{ts,mts,cts,tsx}",
       "!**/node_modules/!(@openchamber)/**/*.map",
       "!**/node_modules/@openchamber/!(web)/**/*.map",
@@ -114,6 +113,11 @@
       "!**/node_modules/@opencode/pty*{,/**}"
     ],
     "extraResources": [
+      {
+        "from": "../../ictrek.app/runtime",
+        "to": "vivi-agent",
+        "filter": ["bot-*", "bot-icons/**", "wechat-*.mjs", "socket-bots.mjs", "im-bots.mjs", "json-types.mjs", "skills/reimbursement/**", "!*.test.mjs", "!**/tests/**"]
+      },
       {
         "from": "resources/web-dist",
         "to": "web-dist"

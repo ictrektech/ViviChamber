@@ -39,6 +39,10 @@ import { useGuestsStore } from '@/lib/guests/store';
 import { guestPackageIconSrc, resolveGuestIconName } from '@/lib/guests/icon';
 import { getRuntimeUrlResolver } from '@/lib/runtime-url';
 import { GuestIcon } from '@/components/layout/GuestRailIcon';
+import { isDesktopLocalOriginActive } from '@/lib/desktop';
+import { selectAvailableSkillsForDirectory, useSkillsStore } from '@/stores/useSkillsStore';
+import { useComposerConfigDirectory } from '@/hooks/useComposerConfigDirectory';
+import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { matchingVosSkillMentions, type SkillMention } from './vosSkillMentions';
 
 const AGENTS_SHOWN_WITHOUT_QUERY = 6;
@@ -312,9 +316,30 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
     return () => controller.abort();
   }, [asksExtensions, currentDirectory, debouncedQuery]);
   const isVos = Boolean(globalThis.window?.__OPENCHAMBER_VOS_BASE__);
-  const skills = React.useMemo(() => (
-    isVos && onSkillSelect ? matchingVosSkillMentions({ locale, t }, normalizedSearchQuery) : []
-  ), [isVos, locale, normalizedSearchQuery, onSkillSelect, t]);
+  const local = !isVos && isDesktopLocalOriginActive() && Boolean(onSkillSelect);
+  const target = useComposerConfigDirectory(useEffectiveDirectory());
+  const skillDir = target.status === 'resolved' ? target.directory : null;
+  const discovered = useSkillsStore(state => local ? selectAvailableSkillsForDirectory(state, skillDir) : null);
+  React.useEffect(() => {
+    if (local && target.status === 'resolved') void useSkillsStore.getState().loadSkills(skillDir ?? null);
+  }, [local, skillDir, target.status]);
+  const skills = React.useMemo<SkillMention[]>(() => {
+    if (isVos && onSkillSelect) return matchingVosSkillMentions({ locale, t }, normalizedSearchQuery);
+    const result: SkillMention[] = [];
+    for (const {name, description} of discovered ?? []) {
+      const app = /^vivi-.+-[a-f0-9]{12}$/.test(name);
+      const label = name === 'reimbursement' && locale.startsWith('zh') ? '报销' :
+        app && description ? description.split(' · VOS ')[0] : name;
+      if (matchesRankQuery([name, label, description ?? ''], normalizedSearchQuery)) {
+        result.push({name, label, icon: app ? 'apps' : 'file'});
+      }
+    }
+    if (!normalizedSearchQuery) {
+      const top = result.filter(row => row.name === 'reimbursement' || row.name.startsWith('vivi-hybrag-'));
+      return [...top, ...result.filter(row => !top.includes(row))].slice(0, 6);
+    }
+    return result;
+  }, [discovered, isVos, locale, normalizedSearchQuery, onSkillSelect, t]);
   const liveView = React.useMemo<MentionRows>(() => ({
     skills,
     key: settledSearchKey,

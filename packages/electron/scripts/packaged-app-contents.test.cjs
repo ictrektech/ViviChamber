@@ -18,7 +18,7 @@ const helpers = [
 ];
 
 const completeApp = (target = { platform: process.platform, arch: process.arch }) => [
-  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'dist-bundle/service.mjs', 'dist-bundle/agent.mjs', 'dist-bundle/server-build.json', 'preload.cjs', 'browser-panel-preload.cjs', 'vivi-vos-hosts.html', 'vivi-vos-hosts.css', 'vivi-vos-hosts-ui.js', 'vivi-vos-hosts-preload.cjs', 'vivi-vos-workspace-preload.cjs', 'package.json'],
+  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'dist-bundle/service.mjs', 'dist-bundle/agent.mjs', 'dist-bundle/server-build.json', 'preload.cjs', 'browser-panel-preload.cjs', 'vivi-vos-hosts.html', 'vivi-vos-hosts.css', 'vivi-vos-hosts-ui.js', 'vivi-vos-hosts-preload.cjs', 'package.json'],
   `${web}/package.json`,
   `${web}/build/server/index.js`,
   `${web}/build/server/index.js.map`,

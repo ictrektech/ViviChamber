@@ -833,22 +833,42 @@ in **Edit → Custom VOS certificate**. A manually supplied pin is also supporte
 operating-system credential store. Removing an entry clears its local
 browser session. It leaves the remote VOS account and data in place.
 
-In **Settings → OpenChamber → IM bot** or **Settings → VOS → Diagnostics and repair**,
-choose a connected account to open that host's installed OpenChamber page.
-For public tunnels use **Settings → General → Password and network access**
-to set the desktop UI password, save and restart before starting a tunnel.
+In **Settings → OpenChamber → IM bot**, choose a channel. For WeChat, scan
+the login code and confirm on your phone. For other channels, enter the bot
+credentials and allowed sender shown in the channel setup. Select a provider,
+model and optional thinking level, enable the bot and save. Leave ViviChamber
+running. Messages create local chats even with no VOS account. Use `/sessions`,
+`/new` and `/switch 1` in the linked conversation. Disabling the bot clears its
+stored credential. In a private WeChat chat, send `/报销` to begin reimbursement.
 
-在「设置 → VOS → VOS 主机」添加主机。首次连接自签名主机时，先向管理员核对
-SHA-256 指纹，再点「信任并连接」。证书更换后需核对新指纹，在「编辑 → 自定义
-VOS 证书」更新。打开「设置 → OpenChamber → IM 机器人」或「设置 → VOS →
-诊断与修复」，选择已连接的账号，进入对应主机上的 OpenChamber。公网隧道需要
-在「设置 → 通用 → 密码与网络访问」设置桌面 UI 密码，保存并重启后再启动。
+Type `@` in your current chat, then search by skill, host or app. For example,
+choose the intended host and account for HybRAG, ask a question, then approve
+access to list or search knowledge bases. All installed app entries support
+status checks. Resource listing depends on the app. Use **VOS Hosts → Refresh**
+after installing an app. **Inspect** shows the recorded status and error.
+**Open VOS** opens the portal. **Restart** asks for confirmation.
+Reimbursement requires Python 3 with openpyxl and Poppler tools for PDFs.
 
-Each entry shows connection status and accessible apps and V-Scheduler models.
-Choose **Open workspace** to use that host’s installed OpenChamber, including
-its model picker, @ app commands, and IM settings. The workspace uses the
-selected host and account. **Open VOS** opens the host’s portal. **Restart**
-uses the selected VOS account’s permissions and requires confirmation.
+For public tunnels set **Settings → General → Password and network access**
+and restart. Quick tunnels use HTTP/2. If startup fails, check access to
+the Cloudflare API and outbound TCP 7844. Scan a fresh link after registration.
+For active chats enable **Also show in work under projects** in sidebar display options
+to keep the session in its project while it also appears in progress.
+
+打开「设置 → OpenChamber → IM 机器人」选择渠道。微信用手机扫码确认，其他渠道按
+界面说明填写凭据和允许的发送者。选择提供商、模型及可选的思考级别，勾选启用并保存。
+保持桌面应用运行，消息会进入本机聊天，无需添加 VOS。发送 `/会话` 查看编号，
+用 `/新会话` 新建或 `/切换 1` 继续。停用会清除凭据。微信私聊可发 `/报销`。
+本机报销需要 Python 3 和 openpyxl，处理 PDF 还需 Poppler。
+
+在当前聊天输入 `@` 搜索技能。要使用主机应用时，再到「设置 → VOS → VOS 主机」
+添加主机。首次连接自签名主机时，向管理员核对 SHA-256 指纹再信任。证书变更后，
+在「编辑 → 自定义 VOS 证书」核对并更新。输入 `@知识库`，按主机和账号选择
+HybRAG，输入问题并确认读取和检索。应用均可查状态，可读取的资源依应用而定。
+安装应用后刷新主机列表。公网快速隧道需先在「通用 → 密码与网络访问」设置密码并
+重启。无法启动时检查 Cloudflare API 和出站 TCP 7844，注册成功后扫码连接。
+在侧栏显示选项开启「在项目下也显示进行中的工作」，即可在原项目继续查看活动会话。
+这些桌面操作沿用现有 VOS 接口。The public VOS API contract is unchanged.
 
 Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
 `main`. The VOS release tag starts **Prepare paired OpenChamber and
@@ -890,12 +910,8 @@ then use **Settings → Extensions → Install from folder** and review the
 permissions that extension requests.
 
 For an installed app, **Inspect** shows its VOS lifecycle state and recorded
-failure. **Open diagnostics** takes you to the host’s VOS Diagnostics and
-Repairs settings, where administrators can examine containers and logs and
-approve repairs. To diagnose through chat, copy the diagnostic prompt from
-**Inspect**, open the same host’s workspace, grant VOS operations access to
-the conversation and send the prompt. The agent uses the host’s diagnostic
-tools and API contracts to locate the failing component.
+failure. Copy the diagnostic prompt and paste it into the current chat.
+Check the host name and account before approving access.
 
 **App Store** searches the selected host’s default source. Select a version
 from the search results, choose an online storage volume and supported
@@ -909,8 +925,8 @@ The desktop calls the host’s app, app store, NAS and async task APIs under
 
 - 「文件 → 创建插件」打开 `/new-extension` 的使用说明。在工作区会话说明需求，
   检查生成的源码，再从「设置 → 扩展」安装本地文件夹并审阅权限。
-- 「VOS 主机 → 排查」查看应用状态、工作流阶段和已记录的错误。点「打开诊断与修复」
-  查看容器和日志，或复制诊断指令到同一主机的工作区会话，从会话开启 VOS 运维授权。
+- 「VOS 主机 → 排查」查看应用状态、工作流阶段和已记录的错误。复制诊断指令
+  到当前聊天，核对主机和账号后再授权。
 - 「VOS 主机 → 应用商店」搜索该主机的默认来源。安装时选择在线存储卷和兼容的配置档案。
   升级沿用已安装的存储和配置，卸载保留应用数据。操作提交后显示任务进度和结果。
 

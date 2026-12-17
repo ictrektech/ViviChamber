@@ -885,7 +885,7 @@ opens the sections manager beside the sidebar and a second click closes it
 the order, each section's
 visibility, the "Also in projects" chip on Pinned (`keepPinnedInPlace`,
 `sidebarKeepPinnedInPlace`, on by default) and on In work (`keepWorkInPlace`,
-`sidebarKeepWorkInPlace`, off by default) and the user's own sections). On the
+`sidebarKeepWorkInPlace`, on by default) and the user's own sections). On the
 desktop sidebar the button and the "…" sit at the end of the titlebar strip
 above the list (`listControlsSlot`, a `no-drag` slot in `SidebarTopBar` the
 header portals into), so the search field has its row to itself. They belong

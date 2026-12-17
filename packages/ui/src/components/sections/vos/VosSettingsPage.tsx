@@ -1,3 +1,4 @@
+import { LocalBots } from './LocalBots';
 import { useEffect, useState } from 'react';
 import { invokeDesktop, isDesktopLocalOriginActive } from '@/lib/desktop';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,7 @@ function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
   }, []);
   const open = (id?: string) => {
     setFailed(false);
-    const action = id ? (page === 'vos-hosts' ? 'workspace' : paths[page]) : 'manage';
+    const action = id ? 'diagnostics' : 'manage';
     void invokeDesktop('desktop_vos_settings', { action, id, locale }).catch(() => setFailed(true));
   };
   return (
@@ -47,9 +48,9 @@ function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
         {failed && <p role="alert">{t('settings.page.vosHosts.error')}</p>}
         {hosts.map((host) => (
           <SettingsFieldRow key={host.id} label={host.name} description={[host.username, host.origin].filter(Boolean).join(' · ')}>
-            <Button variant="outline" onClick={() => open(host.id)}>
-              {page === 'vos-hosts' ? t('settings.page.vosHosts.open') : title}
-            </Button>
+            {page === 'vos-diagnostics' && <Button variant="outline" onClick={() => open(host.id)}>
+              {title}
+            </Button>}
           </SettingsFieldRow>
         ))}
       </SettingsSection>
@@ -57,12 +58,13 @@ function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
   );
 }
 
-export function VosSettingsPage({ page }: { page: VosPage }) {
+export function VosSettingsPage({ page, onClose }: { page: VosPage; onClose?: () => void }) {
   const { t, locale } = useI18n();
   const title = t(settingsPageTitleKey(page));
   const theme = useOptionalThemeSystem()?.currentTheme.metadata.variant ?? 'light';
   const language = locale.startsWith('zh') ? 'zh-CN' : 'en';
   const base = window.__OPENCHAMBER_VOS_BASE__;
+  if (!base && isDesktopLocalOriginActive() && page === 'im-bot') return <LocalBots title={title} onClose={onClose} />;
   if (!base && isDesktopLocalOriginActive()) return <DesktopVosPage key={page} title={title} page={page} />;
   if (!base || page === 'vos-hosts') return null;
 
