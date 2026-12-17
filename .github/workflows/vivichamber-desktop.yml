@@ -8,6 +8,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      intel_builder:
+        type: boolean
+        default: false
       source_sha:
         type: string
         required: true
@@ -73,7 +76,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ${{ github.event_name == 'workflow_dispatch' && 'macos-26' || 'macos-15' }}
+          - runner: ${{ inputs.intel_builder && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && 'macos-26' || 'macos-15' }}
             platform: mac
             arch: arm64
           - { runner: macos-15-intel, platform: mac, arch: x64 }
@@ -94,7 +97,13 @@ jobs:
           PAIRED_VERSION: ${{ inputs.release_version || inputs.candidate_version }}
         run: |
           set -euo pipefail
-          test "$(node -p process.arch)" = "$TARGET_ARCH"
+          if [[ "${{ inputs.intel_builder }}" == true && "$RUNNER_OS" == macOS && "$TARGET_ARCH" == arm64 ]]; then
+            test "$(node -p process.arch)" = x64
+            echo "VIVI_CROSS_MAC=1" >> "$GITHUB_ENV"
+          else
+            test "$(node -p process.arch)" = "$TARGET_ARCH"
+          fi
+          echo "OPENCHAMBER_TARGET_ARCH=$TARGET_ARCH" >> "$GITHUB_ENV"
           version="$(node -p 'require("./packages/electron/package.json").version')"
           desktop_version="${PAIRED_VERSION:-$version}"
           [[ "$desktop_version" == "$version" || ( "$desktop_version" == "$version"-vos.* && "$desktop_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ) ]]
@@ -132,7 +141,29 @@ jobs:
           bun run build:web-assets
           bun run prepare:opencode-server
           bun run verify:opencode-server
-          bun run prepare:ripgrep
+          if [[ "${VIVI_CROSS_MAC:-}" == 1 ]]; then
+            # The native preparation script runs rg --version. Verify the locked ARM binary with lipo on Intel.
+            node --input-type=module <<'JS'
+            import {createRequire} from 'node:module';
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import archive from './scripts/locked-npm-archive.cjs';
+            const require = createRequire(import.meta.url);
+            const entry = createRequire(require.resolve('@openchamber/web/package.json')).resolve('@vscode/ripgrep');
+            const {version} = JSON.parse(fs.readFileSync(path.join(path.dirname(entry),'..','package.json'),'utf8'));
+            const dir = path.join(process.env.RUNNER_TEMP,'arm-ripgrep');
+            fs.mkdirSync(dir,{recursive:true});
+            const archivePath = path.join(dir,'rg.tgz');
+            await archive.fetchLockedArchive({name:'@vscode/ripgrep-darwin-arm64',version,archivePath});
+            archive.extractArchive(archivePath,path.join(dir,'extract'));
+            fs.mkdirSync('resources/ripgrep',{recursive:true});
+            fs.copyFileSync(path.join(dir,'extract/package/bin/rg'),'resources/ripgrep/rg');
+            fs.chmodSync('resources/ripgrep/rg',0o755);
+          JS
+            lipo resources/ripgrep/rg -verify_arch arm64
+          else
+            bun run prepare:ripgrep
+          fi
           bun run build:notifier
           bun run bundle:main
           bun run rebuild:native
@@ -148,6 +179,12 @@ jobs:
             --mac "--$TARGET_ARCH" --dir --publish=never -c.mac.notarize=false
           bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
           test -d "$bundle"
+          if [[ "${VIVI_CROSS_MAC:-}" == 1 ]]; then
+            for file in "$bundle/Contents/MacOS/ViviChamber" "$bundle/Contents/Resources/ripgrep/rg" \
+              "$bundle/Contents/Helpers/OpenChamber Notifications.app/Contents/MacOS/OpenChamber Notifications"; do
+              lipo "$file" -verify_arch arm64
+            done
+          fi
           ditto -c -k --sequesterRsrc --keepParent "$bundle" "dist/ViviChamber-$VIVICHAMBER_VERSION-mac-$TARGET_ARCH-unsigned.zip"
       - name: Package Windows
         if: runner.os == 'Windows'

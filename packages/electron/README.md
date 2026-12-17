@@ -913,6 +913,7 @@ python3 packages/electron/scripts/sign-vivichamber-macos.py \
 If the macOS 15 ARM runner pool is unavailable, dispatch
 `gh workflow run prepare-paired-release.yml --ref main` for the current version.
 This uses macOS 26 ARM and checks out the existing VOS trigger tag for every build.
+If both ARM pools are unavailable, append `-f intel_builder=true` to cross-build on Intel. This verifies the ARM binaries by architecture and does not run the ARM executables.
 Use the retry run ID and the original tag commit for signing. Keep main unchanged
 through promotion. The retry accepts only release workflow, signer and desktop
 README differences from the tag. Never move the release tag to retry a build.
