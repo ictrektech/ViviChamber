@@ -7,8 +7,6 @@ on:
       release_version:
         type: string
         required: true
-  push:
-    tags: ['vivichamber-v*']
 
 permissions:
   contents: read
@@ -81,19 +79,14 @@ jobs:
       - name: Verify the source version
         shell: bash
         env:
-          RELEASE_TAG: ${{ startsWith(github.ref_name, 'vivichamber-v') && github.ref_name || '' }}
           TARGET_ARCH: ${{ matrix.arch }}
           PAIRED_VERSION: ${{ inputs.release_version }}
         run: |
           set -euo pipefail
           test "$(node -p process.arch)" = "$TARGET_ARCH"
           version="$(node -p 'require("./packages/electron/package.json").version')"
-          desktop_version="${PAIRED_VERSION:-${RELEASE_TAG#vivichamber-v}}"
-          if [[ -n "$desktop_version" ]]; then
-            [[ "$desktop_version" == "$version" || ( "$desktop_version" == "$version"-vos.* && "$desktop_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ) ]]
-          else
-            desktop_version="$version"
-          fi
+          desktop_version="${PAIRED_VERSION:-$version}"
+          [[ "$desktop_version" == "$version" || ( "$desktop_version" == "$version"-vos.* && "$desktop_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ) ]]
           printf 'VIVICHAMBER_VERSION=%s\n' "$desktop_version" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - name: Verify VOS host client
@@ -127,11 +120,11 @@ jobs:
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-          CSC_LINK: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_API_KEY_BASE64: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
-          APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
+          CSC_LINK: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY_BASE64: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
+          APPLE_API_KEY_ID: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
         run: |
           set -euo pipefail
           if [[ -z "$CSC_LINK" ]]; then
@@ -154,8 +147,8 @@ jobs:
         working-directory: packages/electron
         shell: bash
         env:
-          WINDOWS_CSC_LINK: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE || '' }}
-          WINDOWS_CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          WINDOWS_CSC_LINK: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CSC_KEY_PASSWORD: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE_PASSWORD || '' }}
         run: |
           set -euo pipefail
           node ./scripts/package.mjs --win --x64 --publish=never
@@ -179,23 +172,3 @@ jobs:
             packages/electron/dist/ViviChamber-*.exe
             packages/electron/dist/signing-*.txt
           retention-days: 14
-
-  release:
-    if: startsWith(github.ref_name, 'vivichamber-v')
-    needs: installers
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: desktop-*
-          path: installers
-          merge-multiple: true
-      - name: Publish desktop release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash packages/electron/scripts/publish-vivichamber.sh "${GITHUB_REF_NAME#vivichamber-v}" installers
