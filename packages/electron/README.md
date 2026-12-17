@@ -837,8 +837,9 @@ selected host and account. **Open VOS** opens the host’s portal. **Restart**
 uses the selected VOS account’s permissions and requires confirmation.
 
 Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
-`main`. A tag `vivichamber-v<desktop version>` publishes the three installers
-and SHA-256 checksums to GitHub Releases. The workflow supports optional release
+`main`. The VOS release workflow builds ViviChamber from the same release
+commit, checks the installer set and publishes both products. Desktop tags
+use `vivichamber-v<version>`, where the version matches the VOS package suffix. The workflow supports optional release
 signing using its ViviChamber-specific secrets. Without those secrets, macOS
 builds are ad hoc signed and Windows builds are unsigned. Use **Check for
 Updates** in the desktop menu to visit the ViviChamber releases.
@@ -872,3 +873,14 @@ The desktop calls the host’s app, app store, NAS and async task APIs under
   查看容器和日志，或复制诊断指令到同一主机的工作区会话，从会话开启 VOS 运维授权。
 - 「VOS 主机 → 应用商店」搜索该主机的默认来源。安装时选择在线存储卷和兼容的配置档案。
   升级沿用已安装的存储和配置，卸载保留应用数据。操作提交后显示任务进度和结果。
+
+**VOS speech recognition.** Add a VOS host, then open **Settings → Voice**,
+enable dictation, select **V-Scheduler**, and choose a model labeled with its
+host. The local composer sends dictation audio only to the chosen host.
+OpenChamber’s existing local and OpenAI-compatible speech providers are
+available in the same settings. Model listings are read from V-Scheduler’s
+`GET /api/v1/models`, and recordings are sent to its
+`POST /v1/audio/transcriptions` through the selected host’s VOS gateway.
+
+在本地工作区打开「设置 → 语音」，启用听写后选择 V-Scheduler，再按主机名称选择 ASR
+模型。原有本地听写和 OpenAI 兼容服务仍可选。

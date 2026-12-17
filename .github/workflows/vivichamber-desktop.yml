@@ -2,6 +2,11 @@ name: ViviChamber Desktop
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_version:
+        type: string
+        required: true
   push:
     tags: ['vivichamber-v*']
 
@@ -76,23 +81,31 @@ jobs:
       - name: Verify the source version
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          RELEASE_TAG: ${{ startsWith(github.ref_name, 'vivichamber-v') && github.ref_name || '' }}
           TARGET_ARCH: ${{ matrix.arch }}
+          PAIRED_VERSION: ${{ inputs.release_version }}
         run: |
           set -euo pipefail
           test "$(node -p process.arch)" = "$TARGET_ARCH"
           version="$(node -p 'require("./packages/electron/package.json").version')"
-          if [[ -n "$RELEASE_TAG" ]]; then
-            test "$RELEASE_TAG" = "vivichamber-v$version"
+          desktop_version="${PAIRED_VERSION:-${RELEASE_TAG#vivichamber-v}}"
+          if [[ -n "$desktop_version" ]]; then
+            [[ "$desktop_version" == "$version" || ( "$desktop_version" == "$version"-vos.* && "$desktop_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ) ]]
+          else
+            desktop_version="$version"
           fi
+          printf 'VIVICHAMBER_VERSION=%s\n' "$desktop_version" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - name: Verify VOS host client
-        run: node --test packages/electron/vivi-vos-client.test.mjs
+        run: node --test packages/electron/vivi-vos-client.test.mjs packages/electron/scripts/packaged-app-contents.test.cjs
       - name: Restore assets for this source commit
         uses: ./.github/actions/restore-shared-web
         with:
           artifact_id: ${{ needs.web.outputs.artifact_id }}
           web_digest: ${{ needs.web.outputs.web_digest }}
+      - name: Set the desktop package version
+        shell: bash
+        run: node -e 'const fs = require("node:fs"); const p = "packages/electron/package.json"; const pkg = JSON.parse(fs.readFileSync(p)); pkg.version = process.env.VIVICHAMBER_VERSION; fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");'
       - name: Build desktop runtime and bundle OpenCode
         working-directory: packages/electron
         shell: bash
@@ -114,16 +127,16 @@ jobs:
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-          CSC_LINK: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_API_KEY_BASE64: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
-          APPLE_API_KEY_ID: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
+          CSC_LINK: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY_BASE64: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
+          APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
         run: |
           set -euo pipefail
           if [[ -z "$CSC_LINK" ]]; then
             CSC_IDENTITY_AUTO_DISCOVERY=false node ./scripts/package.mjs --mac "--$TARGET_ARCH" --publish=never -c.mac.notarize=false
-            echo "macOS: ad hoc signed; no notarization." >> "$GITHUB_STEP_SUMMARY"
+            echo "macOS: ad hoc signed; no notarization." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
           else
             : "${CSC_KEY_PASSWORD:?}" "${APPLE_API_KEY_BASE64:?}" "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER:?}"
             umask 077
@@ -134,16 +147,24 @@ jobs:
             bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
             codesign --verify --deep --strict "$bundle"
             xcrun stapler validate "$bundle"
-            echo "macOS: Developer ID signed and notarized." >> "$GITHUB_STEP_SUMMARY"
+            echo "macOS: Developer ID signed and notarized." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Package Windows
         if: runner.os == 'Windows'
         working-directory: packages/electron
         shell: bash
         env:
-          WINDOWS_CSC_LINK: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE || '' }}
-          WINDOWS_CSC_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/vivichamber-v') && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE_PASSWORD || '' }}
-        run: node ./scripts/package.mjs --win --x64 --publish=never
+          WINDOWS_CSC_LINK: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.VIVICHAMBER_WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          node ./scripts/package.mjs --win --x64 --publish=never
+          if [[ -n "$WINDOWS_CSC_LINK" ]]; then
+            message="Windows: installer built with code signing configured."
+          else
+            message="Windows: unsigned installer."
+          fi
+          printf '%s\n' "$message" | tee dist/signing-win-x64.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Verify packaged OpenCode server
         working-directory: packages/electron
         run: bun run verify:opencode-server:packaged
@@ -156,38 +177,25 @@ jobs:
             packages/electron/dist/ViviChamber-*.dmg
             packages/electron/dist/ViviChamber-*.zip
             packages/electron/dist/ViviChamber-*.exe
+            packages/electron/dist/signing-*.txt
           retention-days: 14
 
   release:
-    if: github.ref_type == 'tag'
+    if: startsWith(github.ref_name, 'vivichamber-v')
     needs: installers
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: desktop-*
           path: installers
           merge-multiple: true
-      - name: Check installer set and publish the desktop release
-        shell: bash
+      - name: Publish desktop release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="${RELEASE_TAG#vivichamber-v}"
-          cd installers
-          assets=(
-            "ViviChamber-$version-mac-arm64.dmg"
-            "ViviChamber-$version-mac-arm64.zip"
-            "ViviChamber-$version-mac-x64.dmg"
-            "ViviChamber-$version-mac-x64.zip"
-            "ViviChamber-$version-win-x64.exe"
-          )
-          sha256sum "${assets[@]}" > SHA256SUMS.txt
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --latest=false --title "ViviChamber $version" \
-            --notes "Desktop installers for macOS (Apple Silicon and Intel) and Windows x64. Verify downloads with SHA256SUMS.txt. See the CI build summary for signing and notarization status." \
-            "${assets[@]}" SHA256SUMS.txt
+        run: bash packages/electron/scripts/publish-vivichamber.sh "${GITHUB_REF_NAME#vivichamber-v}" installers

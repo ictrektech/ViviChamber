@@ -2,7 +2,7 @@ import { readVoiceKey } from '../tts/voice-keys.js';
 import { approvedProviderKey } from '../tts/provider-keys.js';
 import { detectTextLanguage } from '../tts/language-detect.js';
 
-import { rm } from 'fs/promises';
+import { readFile, rm } from 'fs/promises';
 import path from 'path';
 import { z } from 'zod';
 
@@ -68,9 +68,17 @@ const schedulerAsrCatalog = z.object({ data: z.array(z.object({
 })) });
 
 async function vosSchedulerAsr() {
-  const origin = process.env.OPENCHAMBER_VOS_CAPABILITY_URL;
-  const key = process.env.OPENCHAMBER_VOS_CAPABILITY;
-  if (!origin || !key) throw new Error('V-Scheduler dictation requires a VOS session.');
+  let origin = process.env.OPENCHAMBER_VOS_CAPABILITY_URL;
+  let key = process.env.OPENCHAMBER_VOS_CAPABILITY;
+  const desktopConfig = process.env.OPENCHAMBER_VIVI_ASR_FILE;
+  if (!origin && desktopConfig) {
+    const desktop = z.object({
+      origin: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/),
+      key: z.string().regex(/^[0-9a-f]{64}$/),
+    }).parse(JSON.parse(await readFile(desktopConfig, 'utf8')));
+    ({ origin, key } = desktop);
+  }
+  if (!origin || !key) throw new Error('V-Scheduler dictation requires a connected VOS host.');
   const response = await fetch(new URL('/v1/audio/models', origin), {
     headers: { authorization: `Bearer ${key}` },
     redirect: 'error',

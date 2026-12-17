@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { startVosAsrBridge } from './vivi-vos-asr.mjs';
 import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
 import { certFingerprint, vosOAuthRequest, vosOrigin, vosRequest, workspaceApp, workspacePath } from './vivi-vos-client.mjs';
 
@@ -286,4 +287,33 @@ export function showVosHosts() {
   manager.webContents.on('will-navigate', (event) => event.preventDefault());
   manager.on('closed', () => { manager = undefined; });
   void manager.loadFile(managerPath());
+}
+
+let asrBridge;
+
+export async function configureVosAsr() {
+  if (asrBridge) return;
+  asrBridge = await startVosAsrBridge({
+    hosts: loadHosts,
+    async request(host, route, { method = 'GET', body } = {}) {
+      const token = await platformToken(host);
+      return hostSession(host).fetch(new URL(route, host.origin).href, {
+        method, body, headers: { authorization: 'Bearer ' + token },
+        redirect: 'error', signal: AbortSignal.timeout(method === 'GET' ? 15000 : 120000),
+      });
+    },
+  });
+  const configPath = path.join(app.getPath('userData'), 'vivi-vos-asr.json');
+  const temp = configPath + '.' + randomUUID();
+  try {
+    await fs.writeFile(temp, JSON.stringify({ origin: asrBridge.origin, key: asrBridge.key }), { mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, configPath);
+  } catch (error) {
+    asrBridge.close();
+    asrBridge = undefined;
+    throw error;
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+  process.env.OPENCHAMBER_VIVI_ASR_FILE = configPath;
 }

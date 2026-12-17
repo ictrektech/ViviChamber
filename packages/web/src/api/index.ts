@@ -17,7 +17,7 @@ import { createWebPushAPI } from './push';
 import { createWebTrackerAPI } from './trackers';
 import { createWebClientAuthAPI } from './clientAuth';
 import { createWebSourceControlAPI } from './source-control';
-import { schedulerDictation } from './scheduler-dictation';
+import { desktopSchedulerDictation, schedulerDictation } from './scheduler-dictation';
 
 interface WebAPIsOptions {
   urls?: RuntimeUrlResolver;
@@ -57,6 +57,8 @@ export const createWebAPIs = (options: WebAPIsOptions = {}): RuntimeAPIs => {
   if (globalThis.window?.__OPENCHAMBER_VOS_BASE__) {
     apis.schedulerDictation = schedulerDictation;
     apis.permissions.conversationOperations = vosConversationOperations;
+  } else if ((globalThis.window as (Window & { __VIVICHAMBER_VOS_ASR__?: boolean }) | undefined)?.__VIVICHAMBER_VOS_ASR__) {
+    apis.schedulerDictation = desktopSchedulerDictation;
   }
   return apis;
 };

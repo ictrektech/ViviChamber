@@ -15,6 +15,11 @@ const APP_FILES = [
   'dist-bundle/server-build.json',
   'preload.cjs',
   'browser-panel-preload.cjs',
+  'vivi-vos-hosts.html',
+  'vivi-vos-hosts.css',
+  'vivi-vos-hosts-ui.js',
+  'vivi-vos-hosts-preload.cjs',
+  'vivi-vos-workspace-preload.cjs',
   'package.json',
 ];
 

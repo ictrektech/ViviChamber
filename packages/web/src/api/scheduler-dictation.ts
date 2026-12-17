@@ -3,19 +3,19 @@ import type { SchedulerDictation } from '@openchamber/ui/lib/api/types';
 import { runtimeFetch } from '@openchamber/ui/lib/runtime-fetch';
 import { getSafeStorage } from '@openchamber/ui/stores/utils/safeStorage';
 
-const selectionKey = 'vos.dictation.schedulerSelection';
 const modelPrefix = 'model:';
 
-export const schedulerDictation: SchedulerDictation = {
+const schedulerAPI = (selectionKey: string, defaultToScheduler: boolean): SchedulerDictation => ({
   readSelection() {
     const stored = getSafeStorage().getItem(selectionKey);
     if (stored === 'configured') return null;
-    return stored?.startsWith(modelPrefix) ? { model: stored.slice(modelPrefix.length) } : {};
+    if (stored?.startsWith(modelPrefix)) return { model: stored.slice(modelPrefix.length) };
+    return defaultToScheduler || stored === 'auto' ? {} : null;
   },
   saveSelection(choice) {
     if (choice === null) getSafeStorage().setItem(selectionKey, 'configured');
     else if (choice.model) getSafeStorage().setItem(selectionKey, modelPrefix + choice.model);
-    else getSafeStorage().removeItem(selectionKey);
+    else getSafeStorage().setItem(selectionKey, 'auto');
   },
   async listModels(signal) {
     const response = await runtimeFetch('/api/dictation/status', { query: { provider: 'v-scheduler' }, signal });
@@ -24,4 +24,7 @@ export const schedulerDictation: SchedulerDictation = {
       .parse(await response.json());
     return payload.models;
   },
-};
+});
+
+export const schedulerDictation = schedulerAPI('vos.dictation.schedulerSelection', true);
+export const desktopSchedulerDictation = schedulerAPI('vivi.dictation.schedulerSelection', false);

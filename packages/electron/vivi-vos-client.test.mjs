@@ -49,3 +49,39 @@ test('lifecycle requests retain app data and never override compatibility checks
   assert.throws(() => vosLifecycleRequest('install', { appId, version: '2.10.2-vos.01' }));
   assert.equal(vosTaskResult({ status: 'Completed', result: { state: 'error' } }).status, 'Failed');
 });
+
+test('desktop ASR uses the selected host, filters capabilities, and strips its local host ID from the model', async (t) => {
+  const { startVosAsrBridge } = await import('./vivi-vos-asr.mjs');
+  const hosts = [
+    { id: 'host-a', name: 'A', password: 'stored' },
+    { id: 'host-b', name: 'B', password: 'stored' },
+  ];
+  const transcribed = [];
+  const bridge = await startVosAsrBridge({
+    hosts: () => hosts,
+    async request(host, route, options) {
+      if (route.endsWith('/models')) return Response.json({ models: [
+        { qualified: 'node-a/my-asr', kind: 'asr', name: 'Speech' },
+        { id: 'chat', kind: 'chat' },
+      ] });
+      transcribed.push(host.id);
+      assert.equal(options.body.get('model'), 'node-a/my-asr');
+      assert.equal(options.body.get('file').size, 5);
+      return Response.json({ text: 'transcript' });
+    },
+  });
+  t.after(bridge.close);
+  const headers = { authorization: 'Bearer ' + bridge.key };
+  const catalogRoute = bridge.origin + '/v1/audio/models';
+  assert.equal((await fetch(catalogRoute)).status, 401);
+  const catalog = await (await fetch(catalogRoute, { headers })).json();
+  assert.deepEqual(catalog.data.map((entry) => entry.id), ['host-a:node-a/my-asr', 'host-b:node-a/my-asr']);
+  const body = new FormData();
+  body.set('file', new Blob(['audio'], { type: 'audio/wav' }), 'dictation.wav');
+  const endpoint = bridge.origin + '/v1/audio/transcriptions';
+  body.set('model', 'host-b:chat');
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body })).status, 404);
+  body.set('model', 'host-b:node-a/my-asr');
+  assert.deepEqual(await (await fetch(endpoint, { method: 'POST', headers, body })).json(), { text: 'transcript' });
+  assert.deepEqual(transcribed, ['host-b']);
+});
