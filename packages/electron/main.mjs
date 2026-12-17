@@ -4561,6 +4561,23 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
   }
 };
 
+
+const showExtensionAuthoring = async (locale) => {
+  const zh = locale.startsWith('zh');
+  const options = {
+    type: 'info',
+    message: zh ? '创建 ViviChamber 插件' : 'Create a ViviChamber extension',
+    detail: zh
+      ? '在工作区会话中输入 /new-extension，接着描述插件要完成的任务。智能体会生成源码、按当前 SDK 构建，并指导你在「设置 → 扩展」里从文件夹安装和审阅权限。'
+      : 'In a workspace chat, enter /new-extension followed by what the extension should do. The agent generates the source, builds it for the current SDK, and guides you through installing the folder and reviewing its permissions in Settings → Extensions.',
+    buttons: [zh ? '关闭' : 'Close', zh ? '复制命令' : 'Copy command'],
+    defaultId: 1, cancelId: 0,
+  };
+  const owner = getMenuTargetWindow();
+  const { response } = await (owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options));
+  if (response === 1) clipboard.writeText('/new-extension ');
+};
+
 const buildMacMenu = (locale = 'en') => {
   const dispatchAction = (action) => dispatchMenuAction(action);
   const t = (key) => menuLabel(locale, key);
@@ -4603,6 +4620,10 @@ const buildMacMenu = (locale = 'en') => {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',
           click: () => showVosHosts(),
+        },
+        {
+          label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',
+          click: () => void showExtensionAuthoring(locale),
         },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
@@ -4709,6 +4730,10 @@ const buildAutoHiddenMenu = (locale = 'en') => {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',
           click: () => showVosHosts(),
+        },
+        {
+          label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',
+          click: () => void showExtensionAuthoring(locale),
         },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },

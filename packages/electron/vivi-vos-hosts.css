@@ -18,3 +18,11 @@ summary { cursor: pointer; }
 .rows { max-height: 240px; overflow: auto; padding: 0 0 0 22px; overflow-wrap: anywhere; }
 .rows li { margin: 6px 0; }
 .rows button { margin-left: 6px; padding: 3px 6px; }
+
+dialog { width: min(640px, calc(100% - 80px)); color: CanvasText; background: Canvas; border: 1px solid GrayText; border-radius: 10px; padding: 20px; }
+dialog::backdrop { background: #0006; }
+dialog header { justify-content: space-between; margin-top: 0; }
+dialog h2 { margin: 0; }
+dialog pre { white-space: pre-wrap; font: inherit; overflow-wrap: anywhere; }
+.profile-options { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
+.profile-options label { flex-direction: row; align-items: center; }

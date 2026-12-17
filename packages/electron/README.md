@@ -842,3 +842,33 @@ and SHA-256 checksums to GitHub Releases. The workflow supports optional release
 signing using its ViviChamber-specific secrets. Without those secrets, macOS
 builds are ad hoc signed and Windows builds are unsigned. Use **Check for
 Updates** in the desktop menu to visit the ViviChamber releases.
+
+**Create Extension** in the File menu shows how to start `/new-extension`.
+Describe your extension in a workspace session. Review the generated source,
+then use **Settings → Extensions → Install from folder** and review the
+permissions that extension requests.
+
+For an installed app, **Inspect** shows its VOS lifecycle state and recorded
+failure. **Open diagnostics** takes you to the host’s VOS Diagnostics and
+Repairs settings, where administrators can examine containers and logs and
+approve repairs. To diagnose through chat, copy the diagnostic prompt from
+**Inspect**, open the same host’s workspace, grant VOS operations access to
+the conversation and send the prompt. The agent uses the host’s diagnostic
+tools and API contracts to locate the failing component.
+
+**App Store** searches the selected host’s default source. Select a version
+from the search results, choose an online storage volume and supported
+profiles for a new installation, then confirm. Upgrade inherits the installed
+storage and configuration. Uninstall preserves app data. These actions use
+the host’s existing VOS permissions and show the async task outcome.
+The desktop calls the host’s app, app store, NAS and async task APIs under
+`/v1000/`; it adds no public HTTP endpoint.
+
+**中文使用**
+
+- 「文件 → 创建插件」打开 `/new-extension` 的使用说明。在工作区会话说明需求，
+  检查生成的源码，再从「设置 → 扩展」安装本地文件夹并审阅权限。
+- 「VOS 主机 → 排查」查看应用状态、工作流阶段和已记录的错误。点「打开诊断与修复」
+  查看容器和日志，或复制诊断指令到同一主机的工作区会话，从会话开启 VOS 运维授权。
+- 「VOS 主机 → 应用商店」搜索该主机的默认来源。安装时选择在线存储卷和兼容的配置档案。
+  升级沿用已安装的存储和配置，卸载保留应用数据。操作提交后显示任务进度和结果。

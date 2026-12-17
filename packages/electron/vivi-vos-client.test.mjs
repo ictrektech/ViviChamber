@@ -36,3 +36,16 @@ test('a VOS workspace may authorize only its own OAuth client and callback', () 
   assert.throws(() => vosOAuthRequest({ ...input, client_id: 'com.ictrek.other' }, 'authorize'));
   assert.throws(() => vosOAuthRequest({ ...input, code_challenge: 'weak' }, 'authorize'));
 });
+
+test('lifecycle requests retain app data and never override compatibility checks', async () => {
+  const { vosLifecycleRequest, vosTaskResult } = await import('./vivi-vos-apps.mjs');
+  const appId = 'com.ictrek.openchamber';
+  assert.deepEqual(vosLifecycleRequest('uninstall', { appId, remove_data: true }), {
+    path: '/v1000/app/uninstall_async', json: { app_id: appId, remove_data: false },
+  });
+  assert.deepEqual(vosLifecycleRequest('upgrade', { appId, version: '2.10.2-vos.01', volumeId: 'other' }), {
+    path: '/v1000/app-store/upgrade_async', json: { app_id: appId, version: '2.10.2-vos.01' },
+  });
+  assert.throws(() => vosLifecycleRequest('install', { appId, version: '2.10.2-vos.01' }));
+  assert.equal(vosTaskResult({ status: 'Completed', result: { state: 'error' } }).status, 'Failed');
+});

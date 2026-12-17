@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
 import { certFingerprint, vosOAuthRequest, vosOrigin, vosRequest, workspaceApp, workspacePath } from './vivi-vos-client.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -230,21 +231,43 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     const route = host.password ? workspacePath + settings : '/#/app/app-drawer/' + workspaceApp + '/openchamber';
     return openRemote(host, route, Boolean(host.password));
   }
-  if (command === 'restart') {
-    const appId = String(data.appId ?? '');
-    if (!/^[a-zA-Z0-9._-]{1,150}$/.test(appId)) throw new Error('Invalid VOS app.');
-    const confirmation = await dialog.showMessageBox(manager, {
-      type: 'warning', message: 'Restart ' + appId + ' on ' + host.name + '?',
-      buttons: ['Cancel', 'Restart'], defaultId: 0, cancelId: 0,
+  const call = async (route, options) => client(host, route, { ...options, token: await platformToken(host) });
+  if (command === 'diagnostic-prompt') {
+    const id = vosAppId(data.appId);
+    const prompt = app.getLocale().startsWith('zh')
+      ? `排查这台 VOS 上的应用 ${id}。先用 vos_diagnostics 读取应用状态、工作流阶段和应用日志，再区分平台、容器、依赖服务和应用自身问题。报告证据、影响和最小修复方案。需要变更时，生成待确认的修复提案。`
+      : `Diagnose ${id} on this VOS host. Use vos_diagnostics to inspect app state, workflow progress, and logs. Identify whether the fault is in VOS, containers, dependencies, or the app. Report evidence, impact, and the smallest repair. Propose any change for confirmation.`;
+    clipboard.writeText(prompt);
+    return;
+  }
+  if (command === 'app-status') return vosAppStatus(call, data.appId);
+  if (command === 'store') return vosStoreSearch(call, data.keyword);
+  if (command === 'install-options') return vosInstallOptions(call, data);
+  if (command === 'lifecycle') {
+    const operation = vosLifecycleRequest(data.action, data);
+    if (data.action === 'install' || data.action === 'upgrade') {
+      const { volume_id: _, ...selection } = operation.json;
+      const reply = await call('/v1000/app-store/check_compatibility', { json: selection });
+      if (reply.data?.compatible === false) throw new Error('The selected release or profile is incompatible with this VOS host.');
+    }
+    const localized = app.getLocale().startsWith('zh');
+    const actions = { restart: ['Restart', '重启'], install: ['Install', '安装'], upgrade: ['Upgrade', '升级'], uninstall: ['Uninstall', '卸载'] };
+    const label = actions[data.action][localized ? 1 : 0];
+    const { response } = await dialog.showMessageBox(manager, {
+      type: 'warning', message: localized ? `在 ${host.name} 上${label} ${data.appId}？` : `${label} ${data.appId} on ${host.name}?`,
+      detail: data.action === 'uninstall'
+        ? (localized ? '卸载将保留应用的持久化数据。' : 'Uninstalling keeps the app’s persistent data.')
+        : data.version ? `${host.origin} · ${data.version}` : host.origin,
+      buttons: [localized ? '取消' : 'Cancel', label], defaultId: 0, cancelId: 0,
     });
-    if (confirmation.response !== 1) return null;
-    return (await client(host, '/v1000/app/restart_async', { token: await platformToken(host), json: { app_id: appId } })).data;
+    if (response !== 1) return null;
+    return (await call(operation.path, { json: operation.json })).data;
   }
   if (command === 'task') {
     const taskId = String(data.taskId ?? '');
     if (!/^[a-zA-Z0-9_-]{1,150}$/.test(taskId)) throw new Error('Invalid VOS task ID.');
-    const response = await client(host, '/v1000/async-task/get?task_id=' + encodeURIComponent(taskId), { token: await platformToken(host) });
-    return { status: response.data?.status, stage: response.data?.current_stage };
+    const response = await call('/v1000/async-task/get?task_id=' + encodeURIComponent(taskId));
+    return vosTaskResult(response.data);
   }
   throw new Error('Unknown VOS hosts command.');
 });
