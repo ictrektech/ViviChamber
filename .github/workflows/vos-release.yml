@@ -29,16 +29,23 @@ jobs:
           DESKTOP_RUN: ${{ inputs.desktop_run }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_TYPE" == tag && "$DESKTOP_RUN" =~ ^[0-9]+$ ]]
-          version="${GITHUB_REF_NAME#vos-openchamber-v}"
+          [[ "$DESKTOP_RUN" =~ ^[0-9]+$ ]]
+          version="$(cat ictrek.app/VERSION)"
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+-vos[.][0-9]{2}$ ]]
+          trigger="refs/tags/vos-openchamber-v$version"
+          # Allow a workflow-only retry from main without moving the original release tags.
+          [[ "$GITHUB_REF" == "$trigger" || "$GITHUB_REF" == refs/heads/main ]]
+          RELEASE_SHA="$(git rev-parse --verify "$trigger^{commit}")"
+          git checkout --detach "$RELEASE_SHA"
+          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
           test "$version" = "$(cat ictrek.app/VERSION)"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" \
-            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .conclusion=="success") | .head_sha' | grep -Fx "$GITHUB_SHA"
+            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .conclusion=="success") | .head_sha' | grep -Fx "$RELEASE_SHA"
           tag="v$version"
           draft="$(gh release view "$tag" --json isDraft,targetCommitish --jq '[.isDraft,.targetCommitish]|@tsv')"
-          [[ "$draft" == $'true\t'"$GITHUB_SHA" ]]
+          [[ "$draft" == $'true\t'"$RELEASE_SHA" ]]
           desktop_ref="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
-          [[ -z "$desktop_ref" || "$desktop_ref" == "$GITHUB_SHA" ]]
+          [[ -z "$desktop_ref" || "$desktop_ref" == "$RELEASE_SHA" ]]
           gh release download "$tag" --dir installers
           bash packages/electron/scripts/verify-vivichamber.sh "$version" installers
       - name: Verify reimbursement workflow
@@ -53,7 +60,7 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#vos-openchamber-v}"
+          version="$(cat ictrek.app/VERSION)"
           [[ "$version" == "$(cat ictrek.app/VERSION)" ]]
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
           python3 -m pip install --quiet PyYAML
@@ -81,17 +88,17 @@ jobs:
           tag="v$PACKAGE_VERSION"
           artifact="ictrek.app/dist/openchamber_${PACKAGE_VERSION}_pull.tar"
           if git rev-parse --verify -q "refs/tags/$tag" >/dev/null; then
-            [[ "$(git rev-list -n 1 "$tag")" == "$GITHUB_SHA" ]]
+            [[ "$(git rev-list -n 1 "$tag")" == "$RELEASE_SHA" ]]
           else
-            git tag "$tag" "$GITHUB_SHA"
+            git tag "$tag" "$RELEASE_SHA"
             git push origin "refs/tags/$tag"
           fi
           gh release upload "$tag" "$artifact" --clobber
-          previous="$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^v[0-9]+\[.][0-9]+\[.][0-9]+-vos\[.][0-9]+$"))][0] // ""')"
+          previous="$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+-vos[.][0-9]+$"))][0] // ""')"
           if [[ -n "$previous" ]]; then
             {
               echo "Changes since $previous:"
-              git log --no-merges --pretty='- %s (%h)' "$previous..$GITHUB_SHA"
+              git log --no-merges --pretty='- %s (%h)' "$previous..$RELEASE_SHA"
             } > release-notes.md
           else
             echo 'Initial VOS package release.' > release-notes.md
