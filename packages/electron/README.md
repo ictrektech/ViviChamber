@@ -842,9 +842,11 @@ ViviChamber release**, which compiles both macOS architectures and Windows
 from the same commit. Apple credentials stay on the release operator’s Mac.
 Run the local signing command from the checkout after the preparation run
 succeeds. It reads `~/.apple.json`, verifies the CI source, notarizes and
-staples the Mac apps and disk images, and stages the desktop release. With
-`--paired`, it triggers the GitHub Actions workflow that publishes the VOS
-package and the desktop release together.
+staples the Mac apps and disk images, and writes the desktop checksums. With
+`--paired`, it uploads the installers to a single `v<vos-version>` draft and
+starts the VOS workflow. CI verifies the source and installer checksums,
+attaches the VOS tarball to that draft, then publishes it after the stable
+App Store upload succeeds. If CI fails, rerun the failed job against the draft.
 
 ```bash
 python3 packages/electron/scripts/sign-vivichamber-macos.py \

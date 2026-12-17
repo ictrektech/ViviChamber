@@ -1,4 +1,4 @@
-name: Release openchamber for VOS
+name: Release OpenChamber and ViviChamber
 
 on:
   workflow_dispatch:
@@ -32,15 +32,15 @@ jobs:
           [[ "$GITHUB_REF_TYPE" == tag && "$DESKTOP_RUN" =~ ^[0-9]+$ ]]
           version="${GITHUB_REF_NAME#vos-openchamber-v}"
           test "$version" = "$(cat ictrek.app/VERSION)"
-          GITHUB_EXPECTED_SHA="$GITHUB_SHA" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" \
-            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .head_sha==env.GITHUB_EXPECTED_SHA and .conclusion=="success") | .id' | grep -Fx "$DESKTOP_RUN"
-          tag="vivichamber-v$version"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" \
+            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .conclusion=="success") | .head_sha' | grep -Fx "$GITHUB_SHA"
+          tag="v$version"
           draft="$(gh release view "$tag" --json isDraft,targetCommitish --jq '[.isDraft,.targetCommitish]|@tsv')"
           [[ "$draft" == $'true\t'"$GITHUB_SHA" ]]
           desktop_ref="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
           [[ -z "$desktop_ref" || "$desktop_ref" == "$GITHUB_SHA" ]]
           gh release download "$tag" --dir installers
-          bash packages/electron/scripts/publish-vivichamber.sh "$version" installers verify
+          bash packages/electron/scripts/verify-vivichamber.sh "$version" installers
       - name: Verify reimbursement workflow
         run: |
           (cd ictrek.app/runtime/skills/reimbursement && sha256sum --check shared.sha256)
@@ -73,7 +73,7 @@ jobs:
         run: bash ictrek.app/scripts/appstore_tunnel.sh open
       - name: Build and validate pull package
         run: ./ictrek.app/scripts/package.sh
-      - name: Publish GitHub release
+      - name: Attach VOS package to the shared release draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -86,12 +86,8 @@ jobs:
             git tag "$tag" "$GITHUB_SHA"
             git push origin "refs/tags/$tag"
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$artifact" --clobber
-            exit
-          fi
-          export tag
-          previous="$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(. != env.tag and test("^v[0-9]+\\.[0-9]+\\.[0-9]+-vos\\.[0-9]+$"))][0] // ""')"
+          gh release upload "$tag" "$artifact" --clobber
+          previous="$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^v[0-9]+\[.][0-9]+\[.][0-9]+-vos\[.][0-9]+$"))][0] // ""')"
           if [[ -n "$previous" ]]; then
             {
               echo "Changes since $previous:"
@@ -100,17 +96,18 @@ jobs:
           else
             echo 'Initial VOS package release.' > release-notes.md
           fi
-          gh release create "$tag" "$artifact" --verify-tag --latest --title "$tag" --notes-file release-notes.md
+          printf '\n%s\n' 'OpenChamber for VOS (pull.tar) and ViviChamber for macOS (DMG or ZIP) and Windows x64 (EXE). See the signing reports and SHA256SUMS.txt for desktop downloads.' >> release-notes.md
+          gh release edit "$tag" --title "$tag · OpenChamber & ViviChamber" --notes-file release-notes.md
       - name: Publish to the stable VOS channel
         run: |
           set -euo pipefail
           curl -fsS --max-time 300 -F "package=@ictrek.app/dist/openchamber_${PACKAGE_VERSION}_pull.tar" \
             -F force=true -F channel=stable http://127.0.0.1:18899/api/appstore/apps |
             python3 -c 'import json,sys; p=json.load(sys.stdin); d=p.get("data") or {}; sys.exit(0 if p.get("code")==0 and d.get("channel")=="stable" and d.get("version")==sys.argv[1] else "VOS App Store did not confirm the stable release")' "$PACKAGE_VERSION"
-      - name: Promote ViviChamber companion release
+      - name: Publish the shared GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "vivichamber-v$PACKAGE_VERSION" --draft=false --latest=false
+        run: gh release edit "v$PACKAGE_VERSION" --draft=false --latest
       - name: Close VOS App Store connection
         if: always()
         env:

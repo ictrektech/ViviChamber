@@ -219,9 +219,9 @@ def local_release(options):
                     digest.update(chunk)
             stream.write(f"{digest.hexdigest()}  {file.name}\n")
     if options.paired:
-        tag = "vivichamber-v" + options.version
+        tag = "v" + options.version
         gh("release", "create", tag, "-R", REPO, "--draft", "--target", options.commit,
-           "--title", "ViviChamber " + options.version,
+           "--title", tag + " · OpenChamber & ViviChamber",
            "--notes", "macOS apps and disk images signed and notarized locally. Windows x64 built in GitHub Actions.",
            *(str(file) for file in [*artifacts, checksums]))
         gh("workflow", "run", "vos-release.yml", "-R", REPO, "--ref",
