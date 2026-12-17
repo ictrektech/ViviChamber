@@ -57,6 +57,33 @@ const createHarness = async ({ settings = {}, env = {}, listExtensionSkillDirect
 };
 
 describe('managed OpenCode config file', () => {
+  it('preserves manual providers and the default model when VOS accounts connect and disconnect', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vivi-provider-'));
+    temporaryDirectories.push(dir);
+    const file = path.join(dir, 'bridge.json');
+    const origin = 'http://127.0.0.1:3345';
+    const key = 'a'.repeat(64);
+    await fs.writeFile(file, JSON.stringify({origin, key}));
+    const original = { providers: { manual: { name: 'Manual provider' } }, model: 'manual/default' };
+    const env = { OPENCHAMBER_VIVI_ASR_FILE: file, OPENCODE_CONFIG: '/custom.json', OPENCODE_CONFIG_CONTENT: JSON.stringify(original) };
+    const { runtime } = await createHarness({env});
+    const id = '12345678-1234-1234-1234-123456789abc';
+    const remote = { name:'Lab', package:'aisdk:@ai-sdk/openai-compatible', activation:'enabled',
+      settings:{baseURL:origin+'/hosts/'+id+'/chat/v1',apiKey:key}, models:{} };
+    const name = 'vivi-vos-'+id+'-chat';
+    const request = vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(Response.json({[name]:remote})).mockResolvedValueOnce(Response.json({}));
+    try {
+      const read = async () => JSON.parse((await runtime.buildManagedChildEnv()).OPENCODE_CONFIG_CONTENT);
+      expect((await read()).providers).toEqual({...original.providers,[name]:remote});
+      const after = await read();
+      expect(after.providers).toEqual(original.providers);
+      expect(after.model).toBe(original.model);
+    } finally {
+      request.mockRestore();
+      runtime.stopPluginReloads();
+    }
+  });
+
   it('includes the local desktop skill root even without connected hosts', async () => {
     const { runtime, readConfigFile } = await createHarness({ env: { OPENCHAMBER_VIVI_ASR_FILE: path.join(os.tmpdir(), 'vivi-vos-asr.json') } });
     await runtime.buildManagedChildEnv();

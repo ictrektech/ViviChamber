@@ -1,11 +1,11 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { startAgentSkills } from './vivi-vos-skills.mjs';
 import { startVosAsrBridge } from './vivi-vos-asr.mjs';
-import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
+import { vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -31,10 +31,15 @@ async function skillCall(host, route, options) {
   }
   return client(host,route,{...options,token});
 }
-async function approveSkill(host, id) {
+async function approveSkill(host, id, operation) {
   const zh = app.getLocale().startsWith('zh');
   const { response } = await dialog.showMessageBox({
-    message: zh ? '允许本机会话访问此应用的数据？' : 'Allow this local session to access app data?',
+    type: operation ? 'warning' : 'question',
+    message: operation ? {
+      restart: zh ? '重启此应用？正在运行的任务可能中断。' : 'Restart this app? Running tasks may stop.',
+      reconcile: zh ? '修复此应用的共享目录映射？' : 'Repair the exposed paths of this app?',
+      'restart-p2p': zh ? '重启此 P2P 会话？连接将暂时中断。' : 'Restart this P2P session? Connectivity will be interrupted.',
+    }[operation] : zh ? '允许本机会话访问此应用的数据？' : 'Allow this local session to access app data?',
     detail: [host.name,host.origin,host.username,id].join(' · '),
     buttons: zh ? ['取消','允许一次'] : ['Cancel','Allow once'], defaultId:0,cancelId:0,
   });
@@ -237,16 +242,6 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   }
   if (command === 'portal') return openRemote(host, '/');
   const call = async (route, options) => client(host, route, { ...options, token: await platformToken(host) });
-  if (command === 'diagnostic-prompt') {
-    const id = vosAppId(data.appId);
-    const skill = agentSkills?.nameFor(host.id,id);
-    if (!skill) throw new Error(app.getLocale().startsWith('zh') ? '请刷新主机应用列表后重试。' : 'Refresh the host app list first.');
-    const prompt = app.getLocale().startsWith('zh')
-      ? `排查这台 VOS 上的应用 ${id}。先用技能 ${skill} 读取应用状态和错误，再区分平台、容器、依赖服务和应用自身问题。报告证据、影响和最小修复方案。需要变更时，生成待确认的修复提案。`
-      : `Diagnose ${id} on this VOS host. Use skill ${skill} to inspect app state and errors. Identify whether the fault is in VOS, containers, dependencies, or the app. Report evidence, impact, and the smallest repair. Propose any change for confirmation.`;
-    clipboard.writeText(prompt);
-    return;
-  }
   if (command === 'app-status') return vosAppStatus(call, data.appId);
   if (command === 'store') return vosStoreSearch(call, data.keyword);
   if (command === 'install-options') return vosInstallOptions(call, data);
@@ -262,9 +257,9 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     const label = actions[data.action][localized ? 1 : 0];
     const { response } = await dialog.showMessageBox(manager, {
       type: 'warning', message: localized ? `在 ${host.name} 上${label} ${data.appId}？` : `${label} ${data.appId} on ${host.name}?`,
-      detail: data.action === 'uninstall'
+      detail: [host.username, host.origin, data.action === 'uninstall'
         ? (localized ? '卸载将保留应用的持久化数据。' : 'Uninstalling keeps the app’s persistent data.')
-        : data.version ? `${host.origin} · ${data.version}` : host.origin,
+        : data.version].filter(Boolean).join(' · '),
       buttons: [localized ? '取消' : 'Cancel', label], defaultId: 0, cancelId: 0,
     });
     if (response !== 1) return null;
@@ -279,16 +274,15 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   throw new Error('Unknown VOS hosts command.');
 });
 
-export async function desktopVosSettings({ action, locale, id }) {
+export async function desktopVosSettings({ action, locale }) {
   if (action === 'manage') return showVosHosts(locale);
   const hosts = await loadHosts();
   if (action === 'list') return hosts.map(({ id, name, username, origin }) => ({ id, name, username, origin }));
-  if (action === 'diagnostics' && hosts.some(host => host.id === id)) return showVosHosts(locale, id);
   throw new Error('Unknown VOS action');
 }
 
-export function showVosHosts(locale = app.getLocale(), inspectId) {
-  if (manager && !manager.isDestroyed()) { manager.focus(); manager.webContents.send('vivi:inspect', inspectId); return; }
+export function showVosHosts(locale = app.getLocale()) {
+  if (manager && !manager.isDestroyed()) { manager.focus(); return; }
   manager = new BrowserWindow({
     title: 'ViviChamber · VOS',
     width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
@@ -301,7 +295,6 @@ export function showVosHosts(locale = app.getLocale(), inspectId) {
   manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   manager.webContents.on('will-navigate', (event) => event.preventDefault());
   manager.on('closed', () => { manager = undefined; });
-  if (inspectId) manager.webContents.once('did-finish-load', () => manager?.webContents.send('vivi:inspect', inspectId));
   void manager.loadFile(managerPath());
 }
 
@@ -312,7 +305,7 @@ export async function configureVosAsr() {
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
   agentSkills = await startAgentSkills({
     root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
-    hosts:loadHosts, call:skillCall, approve:approveSkill,
+    hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill,
   }).catch(() => undefined);
   void agentSkills?.refresh().catch(() => {});
   asrBridge = await startVosAsrBridge({

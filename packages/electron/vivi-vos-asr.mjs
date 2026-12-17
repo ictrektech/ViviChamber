@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createVosChatProxy } from './vivi-vos-chat.mjs';
+import { createVosChatProxy, hostLabel } from './vivi-vos-chat.mjs';
 import { schedulerAsrModels } from '../../ictrek.app/runtime/scheduler-models.mjs';
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -59,7 +59,7 @@ export async function startVosAsrBridge({ hosts, request }) {
           const models = await readModels(host);
           return models.map((model) => ({
             id: host.id + ':' + model.id,
-            name: host.name + ' · ' + model.name,
+            name: hostLabel(host) + ' · ' + model.name + (model.id === model.name ? '' : ' (' + model.id + ')'),
           }));
         }));
         if (results.length && results.every((result) => result.status === 'rejected')) {

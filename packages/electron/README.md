@@ -909,9 +909,14 @@ Describe your extension in a workspace session. Review the generated source,
 then use **Settings → Extensions → Install from folder** and review the
 permissions that extension requests.
 
-For an installed app, **Inspect** shows its VOS lifecycle state and recorded
-failure. Copy the diagnostic prompt and paste it into the current chat.
-Check the host name and account before approving access.
+In the current chat type `@diagnostics` and select the host by name, account
+and address. Inspect system resources, app states and P2P connectivity. For an
+app, type `@` followed by its name and choose the same account. Check the
+reported error and workflow stage before requesting a restart or a repair
+of that app’s shared paths. Restart only a listed P2P session. Check the
+target in the confirmation dialog. Cancelling sends no repair request.
+The host's permissions still apply. Check the status again after submission
+and review failed actions before retrying.
 
 **App Store** searches the selected host’s default source. Select a version
 from the search results, choose an online storage volume and supported
@@ -925,21 +930,23 @@ The desktop calls the host’s app, app store, NAS and async task APIs under
 
 - 「文件 → 创建插件」打开 `/new-extension` 的使用说明。在工作区会话说明需求，
   检查生成的源码，再从「设置 → 扩展」安装本地文件夹并审阅权限。
-- 「VOS 主机 → 排查」查看应用状态、工作流阶段和已记录的错误。复制诊断指令
-  到当前聊天，核对主机和账号后再授权。
+- 在当前聊天输入 `@VOS诊断`，按主机名、账号和地址选择目标，查看资源、应用状态与 P2P 连接。
+  排查具体应用时输入 `@` 加应用名，选择同一主机和账号，查看错误与任务阶段。
+  可请求重启应用、修复该应用共享目录或重启列表中的指定 P2P 会话。
+  核对目标和影响后确认，取消不会发起修复。操作受主机权限限制，提交后复查状态和失败项。
 - 「VOS 主机 → 应用商店」搜索该主机的默认来源。安装时选择在线存储卷和兼容的配置档案。
   升级沿用已安装的存储和配置，卸载保留应用数据。操作提交后显示任务进度和结果。
 
 **VOS speech recognition.** Add a VOS host, then open **Settings → Voice**,
 enable dictation, select **V-Scheduler**, and choose a model labeled with its
-host. The local composer sends dictation audio only to the chosen host.
+host, account and address. Even **auto** stays on that host. If it becomes unavailable, select another model explicitly. The local composer sends dictation audio only to the chosen host.
 OpenChamber’s existing local and OpenAI-compatible speech providers are
 available in the same settings. Model listings are read from V-Scheduler’s
 `GET /api/v1/models`, and recordings are sent to its
 `POST /v1/audio/transcriptions` through the selected host’s VOS gateway.
 
-在本地工作区打开「设置 → 语音」，启用听写后选择 V-Scheduler，再按主机名称选择 ASR
-模型。原有本地听写和 OpenAI 兼容服务仍可选。
+在本地工作区打开「设置 → 语音」，启用听写后选择 V-Scheduler，再按主机、账号和地址选择 ASR
+模型。auto 只在所选主机内调度。主机不可用时请重新选择。原有本地听写和 OpenAI 兼容服务仍可选。
 
 **VOS conversation models.** Saved VOS accounts expose their conversation
 models as additional **V-Scheduler · host** entries in the local model picker.

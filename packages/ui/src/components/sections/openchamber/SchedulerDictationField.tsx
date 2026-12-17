@@ -33,11 +33,11 @@ export function SchedulerDictationField({ settings }: {
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                <SelectItem value="auto">{t('settings.voice.scheduler.auto')}</SelectItem>
+                <SelectItem value="auto" disabled={settings.requiresHost}>{settings.requiresHost ? t('settings.voice.scheduler.host') : t('settings.voice.scheduler.auto')}</SelectItem>
                 {models.map(({ id, name }) => <SelectItem key={id} value={`model:${id}`}>{name}</SelectItem>)}
                 {choice?.model && !models.some(({ id }) => id === choice.model) &&
-                    <SelectItem value={`model:${choice.model}`}>{choice.model}</SelectItem>}
-                <SelectItem value="configured">{t('settings.voice.scheduler.configured')}</SelectItem>
+                    <SelectItem disabled value={`model:${choice.model}`}>{settings.requiresHost ? t('settings.voice.scheduler.host') : choice.model}</SelectItem>}
+                {!settings.requiresHost && <SelectItem value="configured">{t('settings.voice.scheduler.configured')}</SelectItem>}
             </SelectContent>
         </Select>
     </SettingsStackedField>;

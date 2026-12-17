@@ -157,7 +157,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
       try {
         const { models, baseURL, key } = await vosSchedulerAsr();
         const requested = z.string().trim().min(1).max(512).optional().parse(options.schedulerModel);
-        const model = requested ? models.find(({ id }) => id === requested) : models[0];
+        const model = requested ? models.find(({ id }) => id === requested) : process.env.OPENCHAMBER_VOS_CAPABILITY_URL ? models[0] : undefined;
         if (!model) {
           return { error: 'No matching V-Scheduler ASR model. Check Settings → Voice.', retryable: false, reasonCode: 'stt_not_configured' };
         }

@@ -17,12 +17,6 @@ for (const [id, en, zh] of [
 ]) byId(id).textContent = t(en, zh);
 
 let hosts = [];
-let inspectId;
-window.viviVos.onInspect(id => {
-  inspectId = id;
-  filter.value = '';
-  render();
-});
 const status = new Map();
 const tasks = new Map();
 const locale = chinese ? 'zh-CN' : 'en';
@@ -123,19 +117,6 @@ function showOperation(title, ...content) {
   if (!operationPanel.open) operationPanel.showModal();
 }
 
-async function showDiagnosis(host, app) {
-  const current = await request('app-status', { id: host.id, appId: app.id });
-  const summary = element('p', [current.version, current.state, current.status, current.stage].filter(Boolean).join(' · '));
-  const diagnostic = current.error ? element('pre', current.error) : element('p',
-    t('VOS has no recorded app error. Copy the diagnostic prompt into your current chat.',
-      'VOS 暂无应用错误记录。可将诊断指令复制到当前对话。'));
-  const assist = action(t('Copy a diagnostic prompt', '复制诊断指令'), async () => {
-    await request('diagnostic-prompt', { id: host.id, appId: app.id });
-    assist.textContent = t('Copied', '已复制');
-  });
-  showOperation(host.name + ' · ' + itemName(app), summary, diagnostic, assist);
-}
-
 async function configureInstall(host, app, sourceId) {
   const selection = { appId: app.id, version: app.version, sourceId };
   const options = await request('install-options', { id: host.id, ...selection });
@@ -221,7 +202,7 @@ function render() {
     const models = (current?.models || []).filter((model) => whole || matches(modelName(model), model.qualified, model.id, model.kind));
     if (!whole && apps.length === 0 && models.length === 0) continue;
     const section = element('article', undefined, 'host');
-    section.append(element('h3', host.name + ' · ' + host.origin));
+    section.append(element('h3', [host.name, host.username, host.origin].filter(Boolean).join(' · ')));
     section.append(element('p', current?.error || (current?.online
       ? (current.signedIn ? t('Connected', '已连接') : t('Online · sign in to read apps', '在线 · 登录后可读取应用'))
       : t('Checking…', '检查中…'))));
@@ -254,13 +235,12 @@ function render() {
     if (tasks.has(host.id)) section.append(element('p', tasks.get(host.id)));
     if (apps.length) {
       const details = element('details');
-      details.open = Boolean(query) || inspectId === host.id;
+      details.open = Boolean(query);
       details.append(element('summary', t('Apps', '应用') + ' · ' + apps.length));
       const entries = element('ul', undefined, 'rows');
       for (const app of apps) {
         const row = element('li', [itemName(app), app.version, app.state].filter(Boolean).join(' · '));
         row.append(
-          action(t('Inspect', '排查'), () => showDiagnosis(host, app)),
           action(t('Restart', '重启'), () => runLifecycle(host, app, 'restart')),
           action(t('Uninstall', '卸载'), () => runLifecycle(host, app, 'uninstall')),
         );
@@ -282,9 +262,6 @@ function render() {
       details.append(entries);
       section.append(details);
     }
-    if (inspectId === host.id) {
-      queueMicrotask(() => section.scrollIntoView());
-    }
     rows.push(section);
   }
   list.replaceChildren(...rows);
@@ -297,7 +274,7 @@ function resetForm() {
   byId('cancel-edit').hidden = true;
 }
 
-filter.addEventListener('input', () => { inspectId = undefined; render(); });
+filter.addEventListener('input', () => { render(); });
 byId('cancel-edit').textContent = t('Cancel edit', '取消编辑');
 byId('cancel-edit').addEventListener('click', resetForm);
 form.addEventListener('submit', async (event) => {

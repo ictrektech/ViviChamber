@@ -1,5 +1,5 @@
 import type { RuntimeAPIs } from '@openchamber/ui/lib/api/types';
-import { createDesktopClipboardAPI, createDesktopThemeFileAPI } from '@openchamber/ui/lib/desktop';
+import { isDesktopLocalOriginActive, isDesktopShell, createDesktopClipboardAPI, createDesktopThemeFileAPI } from '@openchamber/ui/lib/desktop';
 import {
   createRuntimeUrlResolver,
   getRuntimeUrlResolver,
@@ -57,8 +57,11 @@ export const createWebAPIs = (options: WebAPIsOptions = {}): RuntimeAPIs => {
   if (globalThis.window?.__OPENCHAMBER_VOS_BASE__) {
     apis.schedulerDictation = schedulerDictation;
     apis.permissions.conversationOperations = vosConversationOperations;
-  } else if ((globalThis.window as (Window & { __VIVICHAMBER_VOS_ASR__?: boolean }) | undefined)?.__VIVICHAMBER_VOS_ASR__) {
-    apis.schedulerDictation = desktopSchedulerDictation;
+  } else if (isDesktopShell()) {
+    Object.defineProperty(apis, 'schedulerDictation', {
+      enumerable: true,
+      get: () => isDesktopLocalOriginActive() ? desktopSchedulerDictation : undefined,
+    });
   }
   return apis;
 };

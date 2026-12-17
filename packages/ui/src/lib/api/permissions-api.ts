@@ -26,6 +26,7 @@ export interface PermissionsAPI {
 }
 
 export interface SchedulerDictation {
+  requiresHost?: boolean;
   readSelection(): { model?: string } | null;
   saveSelection(selection: { model?: string } | null): void;
   listModels(signal: AbortSignal): Promise<Array<{ id: string; name: string }>>;

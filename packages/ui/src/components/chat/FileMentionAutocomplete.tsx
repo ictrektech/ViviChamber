@@ -335,7 +335,7 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
       }
     }
     if (!normalizedSearchQuery) {
-      const top = result.filter(row => row.name === 'reimbursement' || row.name.startsWith('vivi-hybrag-'));
+      const top = result.filter(row => row.name === 'reimbursement' || row.name.startsWith('vivi-vos-host-') || row.name.startsWith('vivi-hybrag-'));
       return [...top, ...result.filter(row => !top.includes(row))].slice(0, 6);
     }
     return result;

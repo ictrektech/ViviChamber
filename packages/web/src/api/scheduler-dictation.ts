@@ -6,6 +6,7 @@ import { getSafeStorage } from '@openchamber/ui/stores/utils/safeStorage';
 const modelPrefix = 'model:';
 
 const schedulerAPI = (selectionKey: string, defaultToScheduler: boolean): SchedulerDictation => ({
+  requiresHost: !defaultToScheduler,
   readSelection() {
     const stored = getSafeStorage().getItem(selectionKey);
     if (stored === 'configured') return null;

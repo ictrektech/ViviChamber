@@ -7,6 +7,14 @@ export function useSchedulerDictationSettings(enabled: boolean) {
     const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
     const [catalog, setCatalog] = useState<'loading' | 'ready' | 'error'>('loading');
 
+    const [revision, refresh] = useState(0);
+    useEffect(() => {
+        if (!schedulerDictation?.requiresHost || !enabled) return;
+        const onFocus = () => refresh(value => value + 1);
+        window.addEventListener('focus', onFocus);
+        return () => window.removeEventListener('focus', onFocus);
+    }, [enabled, schedulerDictation]);
+
     useEffect(() => {
         if (!schedulerDictation || !enabled) return;
         const controller = new AbortController();
@@ -15,14 +23,14 @@ export function useSchedulerDictationSettings(enabled: boolean) {
             setModels(currentModels);
             setCatalog('ready');
         }).catch(() => {
-            if (!controller.signal.aborted) setCatalog('error');
+            if (!controller.signal.aborted) { setModels([]); setCatalog('error'); }
         });
         return () => controller.abort();
-    }, [enabled, schedulerDictation]);
+    }, [enabled, schedulerDictation, revision]);
 
     if (!schedulerDictation) return null;
     return {
-        choice, models, catalog,
+        choice, models, catalog, requiresHost: schedulerDictation.requiresHost,
         save(next: typeof choice) {
             schedulerDictation.saveSelection(next);
             setChoice(next);

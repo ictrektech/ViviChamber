@@ -294,7 +294,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   { slug: 'vos-hosts', title: 'VOS hosts', group: 'vos', kind: 'single', keywords: ['vos', 'hosts', 'IP', '主机'], isAvailable: isVosDesktop },
   { slug: 'vos-guide', title: 'VOS user and API guide', group: 'vos', kind: 'single', keywords: ['vos', 'docs', 'api'], isAvailable: isVosWorkspace },
   { slug: 'vos-api-operations', title: 'VOS API operations', group: 'vos', kind: 'single', keywords: ['vos', 'api', 'approvals', 'gitea', 'garm'], isAvailable: isVosWorkspace },
-  { slug: 'vos-diagnostics', title: 'VOS diagnostics and repair', group: 'vos', kind: 'single', keywords: ['vos', 'diagnostics', 'repair'], isAvailable: (ctx) => isVosWorkspace(ctx) || isVosDesktop(ctx) },
+  { slug: 'vos-diagnostics', title: 'VOS diagnostics and repair', group: 'vos', kind: 'single', keywords: ['vos', 'diagnostics', 'repair'], isAvailable: isVosWorkspace },
   {
     slug: 'extensions',
     title: 'Extensions',

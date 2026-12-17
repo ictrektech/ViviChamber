@@ -911,8 +911,8 @@ export const VoiceSettings: React.FC = () => {
 
                 {dictationEnabled && (
                     <>
-                        {scheduler && <SchedulerDictationField settings={scheduler} />}
-                        {!scheduler?.choice && <SettingsFieldRow
+                        {scheduler && !scheduler.requiresHost && <SchedulerDictationField settings={scheduler} />}
+                        {(!scheduler?.choice || scheduler.requiresHost) && <SettingsFieldRow
                             label={t('settings.voice.page.field.provider')}
                             info={(
                                 <ul className="space-y-1">
@@ -922,16 +922,25 @@ export const VoiceSettings: React.FC = () => {
                             )}
                         >
                             <SettingsChipGroup
-                                value={sttProvider}
-                                onChange={setSttProvider}
+                                value={scheduler?.requiresHost && scheduler.choice ? 'v-scheduler' : sttProvider}
+                                onChange={(value) => {
+                                    if (value === 'v-scheduler') {
+                                        if (!scheduler?.choice) scheduler?.save({});
+                                    } else {
+                                        if (scheduler?.requiresHost) scheduler.save(null);
+                                        setSttProvider(value);
+                                    }
+                                }}
                                 aria-label={t('settings.voice.page.field.provider')}
                                 options={[
                                     { value: 'local', label: t('settings.voice.page.provider.local') },
                                     { value: 'openai-compatible', label: t('settings.voice.page.provider.server') },
+                                    ...(scheduler?.requiresHost ? [{ value: 'v-scheduler' as const, label: 'V-Scheduler' }] : []),
                                 ]}
                             />
                         </SettingsFieldRow>}
 
+                        {scheduler?.requiresHost && scheduler.choice && <SchedulerDictationField settings={scheduler} />}
                         {!scheduler?.choice && sttProvider === 'local' && (
                             <SettingsStackedField label={t('settings.voice.page.field.model')} controlClassName="max-w-none">
                                 <LocalModelPicker savedModelId={sttLocalModel} onSelect={setSttLocalModel} />

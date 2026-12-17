@@ -143,6 +143,29 @@ describe('SettingsView voice search availability', () => {
       await act(async () => buttons('VOS hosts')[0].click());
       expect(host.textContent).toContain('alice');
       expect(buttons('Open workspace')).toHaveLength(0);
+      expect(buttons('Diagnostics and repair')).toHaveLength(0);
+      const { createWebAPIs } = await import('../../../../web/src/api');
+      const apis = createWebAPIs();
+      expect(apis.schedulerDictation?.requiresHost).toBe(true);
+      expect(apis.schedulerDictation?.readSelection()).toBeNull();
+      apis.schedulerDictation?.saveSelection({ model: 'lab:auto' });
+      expect(apis.schedulerDictation?.readSelection()).toEqual({ model: 'lab:auto' });
+      const { registerRuntimeAPIs } = await import('@/contexts/runtimeAPIRegistry');
+      const { getDictationStartOptions } = await import('@/hooks/useDictation');
+      const { RuntimeAPIContext } = await import('@/contexts/runtimeAPIContext');
+      const { VoiceSettings } = await import('@/components/sections/openchamber/VoiceSettings');
+      registerRuntimeAPIs(apis);
+      try {
+        useConfigStore.setState({ dictationEnabled: true, sttProvider: 'openai-compatible', sttServerUrl: 'https://speech.test/v1', sttModel: 'manual' });
+        await act(async () => root.render(<I18nProvider><RuntimeAPIContext.Provider value={apis}><VoiceSettings /></RuntimeAPIContext.Provider></I18nProvider>));
+        await act(async () => buttons('V-Scheduler')[0].click());
+        expect(getDictationStartOptions()).toMatchObject({ provider: 'v-scheduler', schedulerModel: 'lab:auto' });
+        await act(async () => buttons('Server').at(-1)?.click());
+        expect(getDictationStartOptions()).toMatchObject({ provider: 'openai-compatible', openaiCompatible: { baseUrl: 'https://speech.test/v1', model: 'manual' } });
+      } finally {
+        registerRuntimeAPIs(null);
+        apis.schedulerDictation?.saveSelection(null);
+      }
     } finally {
       await act(async () => { useUIStore.setState({ settingsPage: previous }); });
     }

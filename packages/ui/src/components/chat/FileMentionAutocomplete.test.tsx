@@ -386,9 +386,9 @@ test('desktop @ selects a local skill or an app for the chosen host in the curre
   const { useSkillsStore } = await import('@/stores/useSkillsStore');
   const before = useSkillsStore.getState();
   restore.push(() => useSkillsStore.setState(before, true));
-  const skills = ['reimbursement','vivi-hybrag-abcdef123456','vivi-hybrag-123456abcdef'].map((name,index)=>({
+  const skills = ['reimbursement','vivi-hybrag-abcdef123456','vivi-hybrag-123456abcdef','vivi-vos-host-123456abcdef','vivi-vos-host-abcdef123456'].map((name,index)=>({
     name,id:name,path:name,scope:'user' as const,source:'opencode' as const,
-    description:index ? 'Host '+index+' · 知识库 HybRAG · VOS com.ictrek.hybrag' : '报销',
+    description:index > 2 ? 'Lab · user'+index+' · VOS诊断与修复 Host diagnostics · VOS host' : index ? 'Host '+index+' · 知识库 HybRAG · VOS com.ictrek.hybrag' : '报销',
   }));
   useSkillsStore.setState({skillsByDirectory:{[directory]:skills},loadSkills:async()=>true});
   const selected:string[]=[];
@@ -399,5 +399,9 @@ test('desktop @ selects a local skill or an app for the chosen host in the curre
   await act(async()=>second?.click());
   await type('报销',pick);
   await act(async()=>handle.current?.handleKeyDown('Tab'));
-  expect(selected).toEqual(['vivi-hybrag-123456abcdef','reimbursement']);
+  await type('VOS诊断', pick);
+  const targetHost = Array.from(host.querySelectorAll('button')).find(row=>row.textContent?.includes('user4'));
+  expect(targetHost).toBeDefined();
+  await act(async()=>targetHost?.click());
+  expect(selected).toEqual(['vivi-hybrag-123456abcdef','reimbursement','vivi-vos-host-abcdef123456']);
 });

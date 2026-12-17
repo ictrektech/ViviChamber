@@ -53,8 +53,8 @@ test('lifecycle requests retain app data and never override compatibility checks
 test('desktop ASR uses the selected host, filters capabilities, and strips its local host ID from the model', async (t) => {
   const { startVosAsrBridge } = await import('./vivi-vos-asr.mjs');
   const hosts = [
-    { id: 'host-a', name: 'A', password: 'stored' },
-    { id: 'host-b', name: 'B', password: 'stored' },
+    { id: 'host-a', name: 'Lab', username: 'alice', origin: 'https://one.test', password: 'stored' },
+    { id: 'host-b', name: 'Lab', username: 'bob', origin: 'https://two.test', password: 'stored' },
   ];
   const transcribed = [];
   const bridge = await startVosAsrBridge({
@@ -83,6 +83,9 @@ test('desktop ASR uses the selected host, filters capabilities, and strips its l
   assert.equal((await fetch(endpoint, { method: 'POST', headers, body })).status, 404);
   body.set('model', 'host-b:node-a/my-asr');
   assert.deepEqual(await (await fetch(endpoint, { method: 'POST', headers, body })).json(), { text: 'transcript' });
+  assert.match(catalog.data[1].name, /Lab · bob · two.test/);
+  hosts.pop();
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body })).status, 404);
   assert.deepEqual(transcribed, ['host-b']);
 });
 

@@ -86,6 +86,18 @@ ASR models returned by the tenant's private Scheduler capability. Each stream
 validates the optional model ID against that catalog. The account-scoped
 runtime provides both the destination and credential.
 
+In ViviChamber the same status route lists model IDs scoped to a saved account.
+Pass the complete ID as `schedulerModel`, including the prefix before the first
+colon. A missing or unavailable selection returns `stt_not_configured`. The
+desktop bridge checks the account again before forwarding audio. Even the
+`auto` option requires a specific host. Local and custom server settings are
+stored separately and remain available after removing a host.
+
+ViviChamber 沿用同一状态接口。选择 V-Scheduler 后，将列表返回的完整 ID
+作为 `schedulerModel` 传入，保留第一个冒号前的主机账号标识。未指定或找不到
+模型时返回 `stt_not_configured`。发送音频前再次核对账号，auto 也只使用选定主机。
+移除主机后，仍可使用原有的本地和自定义服务器配置。
+
 An empty or absent `endpointPath` keeps the OpenAI `/v1/audio/transcriptions`
 path. At stream start, the server takes `apiKey` from an older client first,
 then the key typed for transcription. The stream keeps that result, even if

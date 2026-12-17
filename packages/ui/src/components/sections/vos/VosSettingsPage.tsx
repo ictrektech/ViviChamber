@@ -18,7 +18,7 @@ const paths = {
 type VosPage = keyof typeof paths | 'vos-hosts';
 type Host = { id: string; name: string; origin: string; username: string };
 
-function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
+function DesktopVosPage({ title }: { title: string }) {
   const { t, locale } = useI18n();
   const [hosts, setHosts] = useState<Host[]>([]);
   const [failed, setFailed] = useState(false);
@@ -36,10 +36,9 @@ function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
       window.removeEventListener('focus', refresh);
     };
   }, []);
-  const open = (id?: string) => {
+  const open = () => {
     setFailed(false);
-    const action = id ? 'diagnostics' : 'manage';
-    void invokeDesktop('desktop_vos_settings', { action, id, locale }).catch(() => setFailed(true));
+    void invokeDesktop('desktop_vos_settings', { action: 'manage', locale }).catch(() => setFailed(true));
   };
   return (
     <SettingsPageLayout title={title}>
@@ -48,9 +47,7 @@ function DesktopVosPage({ page, title }: { page: VosPage; title: string }) {
         {failed && <p role="alert">{t('settings.page.vosHosts.error')}</p>}
         {hosts.map((host) => (
           <SettingsFieldRow key={host.id} label={host.name} description={[host.username, host.origin].filter(Boolean).join(' · ')}>
-            {page === 'vos-diagnostics' && <Button variant="outline" onClick={() => open(host.id)}>
-              {title}
-            </Button>}
+            {null}
           </SettingsFieldRow>
         ))}
       </SettingsSection>
@@ -65,7 +62,7 @@ export function VosSettingsPage({ page, onClose }: { page: VosPage; onClose?: ()
   const language = locale.startsWith('zh') ? 'zh-CN' : 'en';
   const base = window.__OPENCHAMBER_VOS_BASE__;
   if (!base && isDesktopLocalOriginActive() && page === 'im-bot') return <LocalBots title={title} onClose={onClose} />;
-  if (!base && isDesktopLocalOriginActive()) return <DesktopVosPage key={page} title={title} page={page} />;
+  if (!base && isDesktopLocalOriginActive() && page === 'vos-hosts') return <DesktopVosPage title={title} />;
   if (!base || page === 'vos-hosts') return null;
 
   return (

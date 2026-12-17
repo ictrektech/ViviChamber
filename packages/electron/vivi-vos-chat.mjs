@@ -3,6 +3,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { schedulerModels } from '../../ictrek.app/runtime/scheduler-models.mjs';
 
+export const hostLabel = host => [host.name, host.username, host.origin && new URL(host.origin).host].filter(Boolean).join(' · ');
+
 const modelsApi = '/api/com.ictrek.v-scheduler';
 const adapters = {
   chat: { wire: 'openai-chat-completions', sdk: '@ai-sdk/openai-compatible', route: '/chat/completions' },
@@ -18,7 +20,7 @@ export function vosChatProviders(host, catalog, origin, key) {
     const entries = models.filter((model) => model.api === adapter.wire);
     if (!entries.length) continue;
     providers['vivi-vos-' + host.id + '-' + adapterId] = {
-      name: 'V-Scheduler · ' + host.name + (adapterId === 'chat' ? '' : ' (' + adapterId + ')'),
+      name: 'V-Scheduler · ' + hostLabel(host) + (adapterId === 'chat' ? '' : ' (' + adapterId + ')'),
       package: 'aisdk:' + adapter.sdk,
       activation: 'enabled',
       settings: { baseURL: origin + '/hosts/' + host.id + '/' + adapterId + '/v1', apiKey: key },
