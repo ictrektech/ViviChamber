@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { schedulerModels } from '../../ictrek.app/runtime/scheduler-models.mjs';
@@ -62,6 +63,11 @@ export function createVosChatProxy({ request, catalog, origin, key }) {
       return reply(404, { error: 'The model or protocol is unavailable on this VOS host.' });
     }
     const headers = { 'content-type': 'application/json' };
+    // OpenCode's affinity may be shared by child sessions. Bind tools to the actual conversation.
+    const session = req.headers['x-opencode-session-id'];
+    if (input.model === 'auto' && typeof session === 'string' && session.length > 0) {
+      headers['X-VScheduler-Session-ID'] = 'vivi_' + createHash('sha256').update(hostId + ':' + session).digest('hex');
+    }
     const version = req.headers['anthropic-version'];
     if (typeof version === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(version)) headers['anthropic-version'] = version;
     const beta = req.headers['anthropic-beta'];

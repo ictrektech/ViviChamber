@@ -117,3 +117,36 @@ test('VOS conversation providers are additive and preserve the selected transpor
   assert.equal(await result.text(), 'data: [DONE]\n\n');
   assert.deepEqual(requests, ['/api/com.ictrek.v-scheduler/v1/responses']);
 });
+
+test('auto binds tool results to each host and OpenCode session even with shared affinity', async (t) => {
+  const { startVosAsrBridge } = await import('./vivi-vos-asr.mjs');
+  const hosts = ['a', 'b'].map((prefix) => ({
+    id: prefix + 'af47950-6875-47d7-87cc-2526498e9dbe', name: prefix, password: 'stored', origin: 'https://' + prefix + '.test',
+  }));
+  const bridge = await startVosAsrBridge({
+    hosts: () => hosts,
+    async request(_target, route, options) {
+      if (route.endsWith('/models')) return Response.json({ models: [
+        { qualified: 'auto', kind: 'chat', endpoints: ['chat_completions'] },
+      ] });
+      return Response.json({ session: new Headers(options.headers).get('X-VScheduler-Session-ID') });
+    },
+  });
+  t.after(bridge.close);
+  async function turn(host, session, role = 'user') {
+    const response = await fetch(bridge.origin + '/hosts/' + host.id + '/chat/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + bridge.key, 'x-session-id': 'shared', 'x-opencode-session-id': session },
+      body: JSON.stringify({ model: 'auto', messages: [{ role, content: 'test' }] }),
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).session;
+  }
+  const first = await turn(hosts[0], 'ses_parent');
+  assert.match(first, /^[A-Za-z0-9_-]{1,96}$/);
+  const child = await turn(hosts[0], 'ses_child');
+  assert.notEqual(child, first);
+  assert.notEqual(await turn(hosts[1], 'ses_parent'), first);
+  assert.equal(await turn(hosts[0], 'ses_child', 'tool'), child);
+  assert.equal(await turn(hosts[0], 'ses_parent', 'tool'), first);
+});

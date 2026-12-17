@@ -918,3 +918,11 @@ models as additional **V-Scheduler · host** entries in the local model picker.
 Automatic routing and named models use the selected host, with the
 Chat Completions, Responses or Messages transport from its catalog. Normal
 OpenCode providers and custom provider configurations remain selectable.
+
+When you select **auto**, ViviChamber sends a stable `X-VScheduler-Session-ID`
+derived from the host and OpenCode conversation on every turn. Return tool
+results in the same conversation. A new conversation has its own routing state.
+
+选择 **auto** 后，ViviChamber 会按主机和 OpenCode 会话生成固定的
+`X-VScheduler-Session-ID`，每轮请求都会携带。请在原会话中继续工具调用。
+新会话独立路由，无需手动填写标识。
