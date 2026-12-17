@@ -1,0 +1,266 @@
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { certFingerprint, vosOAuthRequest, vosOrigin, vosRequest, workspaceApp, workspacePath } from './vivi-vos-client.mjs';
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+const projectDir = () => app.isPackaged ? app.getAppPath()
+  : path.basename(moduleDir) === 'dist-bundle' ? path.dirname(moduleDir) : moduleDir;
+const workspaceWindows = new Map();
+const managerPath = () => path.join(projectDir(), 'vivi-vos-hosts.html');
+const file = () => path.join(app.getPath('userData'), 'vivi-vos-hosts.json');
+const instances = new Map();
+const contexts = new Map();
+let manager;
+let writes = Promise.resolve();
+
+async function loadHosts() {
+  await writes;
+  try { return JSON.parse(await fs.readFile(file(), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+}
+
+function changeHosts(change) {
+  const result = writes.then(async () => {
+    let hosts = [];
+    try { hosts = JSON.parse(await fs.readFile(file(), 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const next = await change(hosts);
+    const tmp = file() + '.' + randomUUID();
+    try {
+      await fs.writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600, flag: 'wx' });
+      await fs.rename(tmp, file());
+    } finally {
+      await fs.rm(tmp, { force: true });
+    }
+    return next;
+  });
+  writes = result.catch(() => {});
+  return result;
+}
+
+function publicHosts(hosts) {
+  return hosts.map(({ id, name, origin, username, pin }) => ({ id, name, origin, username, pin }));
+}
+
+function configureCertificates(partition, host) {
+  const hostname = new URL(host.origin).hostname;
+  partition.setCertificateVerifyProc(host.pin ? (request, callback) => {
+    if (request.hostname !== hostname) return callback(-3);
+    const certificate = request.certificate?.data;
+    callback(typeof certificate === 'string' && certFingerprint(certificate) === host.pin ? 0 : -2);
+  } : null);
+}
+
+function hostSession(host) {
+  const partition = session.fromPartition('persist:vivi-vos-' + host.id);
+  configureCertificates(partition, host);
+  partition.webRequest.onBeforeSendHeaders({ urls: [host.origin + workspacePath + '*'] }, (details, callback) => {
+    if (details.resourceType === 'mainFrame' && workspaceWindows.get(details.webContentsId)?.id === host.id) {
+      const headers = details.requestHeaders;
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === 'sec-fetch-dest') delete headers[key];
+      }
+      headers['Sec-Fetch-Dest'] = 'iframe';
+    }
+    callback({ requestHeaders: details.requestHeaders });
+  });
+  return partition;
+}
+
+async function login(host, partition) {
+  if (!host.password || !safeStorage.isEncryptionAvailable()) throw new Error('Set a VOS username and password first.');
+  const password = safeStorage.decryptString(Buffer.from(host.password, 'base64'));
+  const response = await vosRequest(partition.fetch.bind(partition), host.origin, '/v1000/user/login', {
+    json: { username: host.username, password, application: 'nas' },
+  });
+  const token = response?.data?.access_token;
+  if (!token) throw new Error('VOS did not return an access token.');
+  const expires = Number(response.data.expires_in);
+  const lifetime = Number.isFinite(expires) && expires > 0 ? Math.min(240, expires / 2) : 120;
+  return { token, until: Date.now() + lifetime * 1000 };
+}
+
+async function platformToken(host) {
+  const cached = contexts.get(host.id);
+  if (cached && cached.until > Date.now()) return cached.token;
+  const fresh = await login(host, hostSession(host));
+  contexts.set(host.id, fresh);
+  return fresh.token;
+}
+
+function client(host, route, options) {
+  const partition = hostSession(host);
+  return vosRequest(partition.fetch.bind(partition), host.origin, route, options);
+}
+
+function openRemote(host, route, workspace = false) {
+  const key = host.id + ':' + route;
+  const existing = instances.get(key);
+  if (existing && !existing.isDestroyed()) { existing.focus(); return; }
+  const win = new BrowserWindow({
+    title: host.name,
+    width: 1280, height: 840,
+    webPreferences: {
+      session: hostSession(host), contextIsolation: true, sandbox: true, nodeIntegration: false,
+      ...(workspace ? { preload: path.join(projectDir(), 'vivi-vos-workspace-preload.cjs') } : {}),
+    },
+  });
+  instances.set(key, win);
+  if (workspace) workspaceWindows.set(win.webContents.id, host);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const target = new URL(url);
+      if (target.origin === host.origin && !target.username && !target.password) {
+        void win.loadURL(target.href);
+      }
+    } catch { /* ignore invalid destinations */ }
+    return { action: 'deny' };
+  });
+  const sameOrigin = (event, url) => {
+    try { if (new URL(url).origin !== host.origin) event.preventDefault(); }
+    catch { event.preventDefault(); }
+  };
+  win.webContents.on('will-navigate', sameOrigin);
+  win.webContents.on('will-redirect', sameOrigin);
+  const webId = win.webContents.id;
+  win.on('closed', () => { instances.delete(key); workspaceWindows.delete(webId); });
+  void win.loadURL(new URL(route, host.origin).href, workspace
+    ? { extraHeaders: 'Sec-Fetch-Dest: iframe\n' } : {}).catch(() => {
+      if (!win.isDestroyed()) void dialog.showMessageBox(win, { message: 'Could not open ' + host.name, detail: 'Check its network and TLS certificate.' });
+    });
+}
+
+ipcMain.handle('vivi:vos-oauth', async (event, kind, request) => {
+  const host = workspaceWindows.get(event.sender.id);
+  if (!host || event.senderFrame !== event.sender.mainFrame || !event.senderFrame) throw new Error('Unknown VOS workspace.');
+  const url = new URL(event.senderFrame.url);
+  if (url.origin !== host.origin || url.pathname !== workspacePath) throw new Error('Unknown VOS workspace origin.');
+  if (kind === 'locale') return { locale: app.getLocale() };
+  const validated = vosOAuthRequest(request, kind);
+  if (kind === 'token') {
+    const reply = await client(host, '/v1000/oauth2/token', { form: validated });
+    return reply.data?.access_token ? reply.data : reply;
+  }
+  const reply = await client(host, '/v1000/oauth2/authorize/confirm', { token: await platformToken(host), json: validated });
+  const result = new URL(reply?.data?.redirect_url);
+  if (result.origin !== 'https://app.vos-platform.internal' || result.pathname !== '/callback' ||
+      result.searchParams.get('state') !== validated.state || !result.searchParams.get('code')) {
+    throw new Error('VOS returned an invalid authorization callback.');
+  }
+  return { state: validated.state, code: result.searchParams.get('code') };
+});
+
+ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
+  if (!manager || event.sender !== manager.webContents || !event.senderFrame ||
+      event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(managerPath()).href) {
+    throw new Error('VOS host settings are available only in the desktop manager.');
+  }
+  const hosts = await loadHosts();
+  if (command === 'list') return publicHosts(hosts);
+  if (command === 'save') {
+    const origin = vosOrigin(data.origin);
+    const name = String(data.name || new URL(origin).hostname).trim().slice(0, 100);
+    const username = String(data.username ?? '').trim().slice(0, 200);
+    const pin = String(data.pin ?? '').replace(/[:\s]/g, '').toLowerCase();
+    if (pin && !/^[0-9a-f]{64}$/.test(pin)) throw new Error('Enter a SHA-256 certificate fingerprint.');
+    const password = String(data.password ?? '');
+    if (password.length > 1024 || (password && !username)) throw new Error('Enter valid VOS credentials.');
+    if (password && !safeStorage.isEncryptionAvailable()) throw new Error('The operating-system credential store is unavailable.');
+    let updated;
+    let fresh;
+    const next = await changeHosts(async (items) => {
+      const existing = items.find((host) => host.origin === origin && host.username === username);
+      updated = {
+        id: existing?.id || randomUUID(), name, origin, username, pin,
+        password: password ? safeStorage.encryptString(password).toString('base64') : existing?.password,
+      };
+      const validation = session.fromPartition('vivi-vos-validation');
+      configureCertificates(validation, updated);
+      try {
+        if (updated.password) fresh = await login(updated, validation);
+        else await vosRequest(validation.fetch.bind(validation), origin, '/ping', { expectJson: false });
+      } finally {
+        await validation.closeAllConnections();
+        await validation.clearStorageData();
+      }
+      return [...items.filter((item) => item.id !== updated.id), updated];
+    });
+    contexts.delete(updated.id);
+    if (fresh) contexts.set(updated.id, fresh);
+    for (const [id, active] of workspaceWindows) {
+      if (active.id === updated.id) workspaceWindows.set(id, updated);
+    }
+    hostSession(updated);
+    return publicHosts(next);
+  }
+  const host = hosts.find((item) => item.id === data.id);
+  if (!host) throw new Error('VOS host was removed.');
+  if (command === 'delete') {
+    for (const [key, win] of instances) if (key.startsWith(host.id + ':')) win.close();
+    contexts.delete(host.id);
+    await hostSession(host).clearStorageData();
+    return publicHosts(await changeHosts((items) => items.filter((item) => item.id !== host.id)));
+  }
+  if (command === 'probe') {
+    await client(host, '/ping', { expectJson: false });
+    if (!host.password) return { online: true, apps: [], models: [], signedIn: false };
+    const token = await platformToken(host);
+    const response = await client(host, '/v1000/app/list?page_num=1&page_size=200', { token });
+    const items = Array.isArray(response.data) ? response.data : response.data?.data;
+    if (!Array.isArray(items)) throw new Error('Unexpected VOS app list response.');
+    const apps = items.filter((item) =>
+      /^[a-zA-Z0-9._-]{1,150}$/.test(item.app_id) && item.state !== 'uninstalled'
+    ).map(({ app_id, name, version, state }) => ({ id: app_id, name, version, state }));
+    let models = [];
+    let catalogError = '';
+    try {
+      const response = await client(host, '/api/com.ictrek.v-scheduler/api/v1/models', { token });
+      const catalog = response.models ?? response.data?.models ?? response.data;
+      if (!Array.isArray(catalog)) throw new Error('Unexpected V-Scheduler catalog response.');
+      models = catalog;
+    } catch (error) { catalogError = error.message; }
+    return { online: true, signedIn: true, apps, models, catalogError };
+  }
+  if (command === 'portal') return openRemote(host, '/');
+  if (['workspace', 'bots', 'diagnostics'].includes(command)) {
+    const settings = { bots: '?settings=im-bot', diagnostics: '?settings=vos-diagnostics' }[command] ?? '';
+    const route = host.password ? workspacePath + settings : '/#/app/app-drawer/' + workspaceApp + '/openchamber';
+    return openRemote(host, route, Boolean(host.password));
+  }
+  if (command === 'restart') {
+    const appId = String(data.appId ?? '');
+    if (!/^[a-zA-Z0-9._-]{1,150}$/.test(appId)) throw new Error('Invalid VOS app.');
+    const confirmation = await dialog.showMessageBox(manager, {
+      type: 'warning', message: 'Restart ' + appId + ' on ' + host.name + '?',
+      buttons: ['Cancel', 'Restart'], defaultId: 0, cancelId: 0,
+    });
+    if (confirmation.response !== 1) return null;
+    return (await client(host, '/v1000/app/restart_async', { token: await platformToken(host), json: { app_id: appId } })).data;
+  }
+  if (command === 'task') {
+    const taskId = String(data.taskId ?? '');
+    if (!/^[a-zA-Z0-9_-]{1,150}$/.test(taskId)) throw new Error('Invalid VOS task ID.');
+    const response = await client(host, '/v1000/async-task/get?task_id=' + encodeURIComponent(taskId), { token: await platformToken(host) });
+    return { status: response.data?.status, stage: response.data?.current_stage };
+  }
+  throw new Error('Unknown VOS hosts command.');
+});
+
+export function showVosHosts() {
+  if (manager && !manager.isDestroyed()) { manager.focus(); return; }
+  manager = new BrowserWindow({
+    title: 'ViviChamber · VOS',
+    width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false,
+    },
+  });
+  manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  manager.webContents.on('will-navigate', (event) => event.preventDefault());
+  manager.on('closed', () => { manager = undefined; });
+  void manager.loadFile(managerPath());
+}

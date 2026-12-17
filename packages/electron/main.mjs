@@ -114,6 +114,7 @@ import { requestRemoteHostUpdate } from './remote-host-update.mjs';
 import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
+import { showVosHosts } from './vivi-vos-hosts.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
@@ -2099,7 +2100,12 @@ const applyDesktopQuakeModeShortcut = () => {
   }
 };
 
+const VIVICHAMBER_RELEASES_URL = 'https://github.com/ictrektech/openchamber/releases?q=vivichamber';
 const dispatchCheckForUpdates = () => {
+  if (app.isPackaged && !UPDATER_E2E_BUILD) {
+    void shell.openExternal(VIVICHAMBER_RELEASES_URL);
+    return;
+  }
   emitToAllWindows('openchamber:check-for-updates');
 };
 
@@ -2994,7 +3000,7 @@ const applyUpdaterChannel = (channel, source = pickUpdaterSource({ mirrorFailedA
 };
 
 const setupAutoUpdater = () => {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || !UPDATER_E2E_BUILD) return;
   enableMacosDirectContentsUpdates({ app, systemPreferences });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -4223,11 +4229,14 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     case 'desktop_set_auto_update':
       return handleDesktopUpdatePreferenceCommand({
         command, args, readUpdateChannel, isUpdateChannel, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
-        isSupported: () => isAutoUpdateSupported({ app, isLinuxPackageInstall }),
+        isSupported: () => UPDATER_E2E_BUILD && isAutoUpdateSupported({ app, isLinuxPackageInstall }),
         mutateSettingsRoot, onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
       });
 
     case 'desktop_check_for_updates': {
+      if (app.isPackaged && !UPDATER_E2E_BUILD) {
+        return { available: false, downloaded: false, currentVersion: APP_VERSION, version: null, body: null, date: null };
+      }
       assertUpdaterCapability({ packaged: app.isPackaged });
       if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) {
         await state.updateCheck.catch(() => null);
@@ -4283,6 +4292,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     }
 
     case 'desktop_download_and_install_update':
+      if (app.isPackaged && !UPDATER_E2E_BUILD) throw new Error('Download ViviChamber updates from GitHub Releases.');
       return downloadDesktopUpdateWithProgress({
         app, autoUpdater, state, assertUpdaterCapability, setTaskbarProgress, emitToAllWindows, mapUpdaterProgressEvent,
       });
@@ -4558,7 +4568,7 @@ const buildMacMenu = (locale = 'en') => {
 
   return Menu.buildFromTemplate([
     {
-      label: t('app.name'),
+      label: 'ViviChamber',
       submenu: [
         { label: t('about'), click: () => dispatchAction('about') },
         {
@@ -4589,6 +4599,11 @@ const buildMacMenu = (locale = 'en') => {
         { label: t('newWorktree'), accelerator: 'Cmd+Shift+N', click: () => dispatchAction('new-worktree-session') },
         { label: t('newMiniChat'), accelerator: 'Cmd+Alt+N', registerAccelerator: false, click: () => dispatchOpenMiniChat() },
         { type: 'separator' },
+        {
+          label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
+          accelerator: 'CmdOrCtrl+Shift+Alt+V',
+          click: () => showVosHosts(),
+        },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
         { label: t('close'), accelerator: 'CmdOrCtrl+W', click: closeTabOrWindow },
@@ -4665,7 +4680,7 @@ const buildAutoHiddenMenu = (locale = 'en') => {
 
   return Menu.buildFromTemplate([
     {
-      label: t('app.name'),
+      label: 'ViviChamber',
       submenu: [
         { label: t('about'), click: () => dispatchAction('about') },
         {
@@ -4690,6 +4705,11 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { label: t('newSession'), accelerator: 'Ctrl+N', click: () => dispatchAction('new-session') },
         { label: t('newWorktree'), accelerator: 'Ctrl+Shift+N', click: () => dispatchAction('new-worktree-session') },
         { type: 'separator' },
+        {
+          label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
+          accelerator: 'CmdOrCtrl+Shift+Alt+V',
+          click: () => showVosHosts(),
+        },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
         roleItem('quit', 'quit'),

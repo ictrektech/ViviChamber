@@ -62,8 +62,9 @@
     "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives --ignore-pattern 'resources/**' ."
   },
   "build": {
-    "appId": "dev.openchamber.desktop",
-    "productName": "OpenChamber",
+    "appId": "com.ictrek.vivichamber",
+    "productName": "ViviChamber",
+    "protocols": [{ "name": "ViviChamber", "schemes": ["vivichamber"] }],
     "asarUnpack": [
       "node_modules/7zip-bin/win/**/*",
       "node_modules/@openchamber/web/build/server/built-in-extensions/**/*",
@@ -84,6 +85,11 @@
       "dist-bundle/server-build.json",
       "preload.cjs",
       "browser-panel-preload.cjs",
+      "vivi-vos-hosts.html",
+      "vivi-vos-hosts.css",
+      "vivi-vos-hosts-ui.js",
+      "vivi-vos-hosts-preload.cjs",
+      "vivi-vos-workspace-preload.cjs",
       "!**/node_modules/**/*.{ts,mts,cts,tsx}",
       "!**/node_modules/!(@openchamber)/**/*.map",
       "!**/node_modules/@openchamber/!(web)/**/*.map",
@@ -157,14 +163,14 @@
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "CFBundleIconName": "AppIcon",
-        "NSLocalNetworkUsageDescription": "OpenChamber needs access to devices and services on your local network.",
-        "NSAppleEventsUsageDescription": "Lets commands that you or an agent run in OpenChamber control other apps.",
-        "NSCalendarsUsageDescription": "Lets commands that you or an agent run in OpenChamber use your calendars.",
-        "NSCalendarsFullAccessUsageDescription": "Lets commands that you or an agent run in OpenChamber use your calendars.",
-        "NSCalendarsWriteOnlyAccessUsageDescription": "Lets commands that you or an agent run in OpenChamber add events to your calendars.",
-        "NSRemindersUsageDescription": "Lets commands that you or an agent run in OpenChamber use your reminders.",
-        "NSRemindersFullAccessUsageDescription": "Lets commands that you or an agent run in OpenChamber use your reminders.",
-        "NSCameraUsageDescription": "Lets commands that you or an agent run in OpenChamber use your camera."
+        "NSLocalNetworkUsageDescription": "ViviChamber needs access to devices and services on your local network.",
+        "NSAppleEventsUsageDescription": "Lets commands that you or an agent run in ViviChamber control other apps.",
+        "NSCalendarsUsageDescription": "Lets commands that you or an agent run in ViviChamber use your calendars.",
+        "NSCalendarsFullAccessUsageDescription": "Lets commands that you or an agent run in ViviChamber use your calendars.",
+        "NSCalendarsWriteOnlyAccessUsageDescription": "Lets commands that you or an agent run in ViviChamber add events to your calendars.",
+        "NSRemindersUsageDescription": "Lets commands that you or an agent run in ViviChamber use your reminders.",
+        "NSRemindersFullAccessUsageDescription": "Lets commands that you or an agent run in ViviChamber use your reminders.",
+        "NSCameraUsageDescription": "Lets commands that you or an agent run in ViviChamber use your camera."
       },
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
@@ -248,7 +254,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "openchamber",
+      "owner": "ictrektech",
       "repo": "openchamber"
     }
   }

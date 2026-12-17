@@ -219,3 +219,10 @@ Type `@` in the chat composer. Select **HybRAG knowledge base** to search with d
 Select **Reimbursement** from the workspace composer’s `@` menu, or send `/报销` in a linked WeChat bot’s private chat. Upload invoices and supporting documents, review the detected fields, then confirm export to generate the company workbook and original-material ZIP. See the [VOS user and API guide](ictrek.app/src/README.en.md#expense-reimbursement) for the complete procedure.
 
 In the VOS workspace, open the menu on a waiting steering message to edit it, delete it, or move it to the queue for delivery after the current reply. The in-app guides describe the account-scoped queue.
+
+### ViviChamber desktop for VOS
+
+The fork’s macOS and Windows build adds **File → VOS Hosts** for opening VOS
+workspaces under the selected host and account. For connection setup,
+certificate fingerprints, and installer builds, see the
+[ViviChamber desktop guide](packages/electron/README.md#vivichamber).

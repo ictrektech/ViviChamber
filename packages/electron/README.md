@@ -818,3 +818,27 @@ For full repo validation before shipping:
 bun run type-check
 bun run lint
 ```
+
+## ViviChamber
+
+ViviChamber builds the OpenChamber desktop client with a separate application ID
+and desktop browser profile. The local workspace still starts the bundled OpenCode
+server. Use **File → VOS Hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
+host. Enter its IP address or HTTPS origin, then supply a VOS username and
+password. A bare IP uses HTTPS port 1180. For a host with a custom certificate,
+enter the verified SHA-256 fingerprint. Credentials are stored using the
+operating-system credential store. Removing an entry clears its local
+browser session. It leaves the remote VOS account and data in place.
+
+Each entry shows connection status and accessible apps and V-Scheduler models.
+Choose **Open workspace** to use that host’s installed OpenChamber, including
+its model picker, @ app commands, and IM settings. The workspace uses the
+selected host and account. **Open VOS** opens the host’s portal. **Restart**
+uses the selected VOS account’s permissions and requires confirmation.
+
+Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
+`main`. A tag `vivichamber-v<desktop version>` publishes the three installers
+and SHA-256 checksums to GitHub Releases. The workflow supports optional release
+signing using its ViviChamber-specific secrets. Without those secrets, macOS
+builds are ad hoc signed and Windows builds are unsigned. Use **Check for
+Updates** in the desktop menu to visit the ViviChamber releases.
