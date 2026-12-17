@@ -107,8 +107,24 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
             "--options", "runtime", "--timestamp", *flags, str(path))
 
     files = [p for p in app.rglob("*") if not p.is_symlink()]
+    bundles = sorted(
+        (p for p in files if p.is_dir() and p.suffix in {".app", ".framework", ".xpc", ".bundle"}),
+        key=lambda p: len(p.parts), reverse=True,
+    )
+    bundles = [p for p in bundles if p.suffix != ".bundle" or (p / "Contents/MacOS").is_dir()]
+    bundle_executables = set()
+    for bundle in [app, *bundles]:
+        if bundle.suffix == ".framework":
+            bundle_executables.add((bundle / bundle.stem).resolve())
+        else:
+            bundle_info = bundle / "Contents/Info.plist"
+            if bundle_info.is_file():
+                name = plistlib.loads(bundle_info.read_bytes()).get("CFBundleExecutable")
+                if name:
+                    bundle_executables.add((bundle / "Contents/MacOS" / name).resolve())
     for child in files:
-        if not child.is_file():
+        # codesign treats the main executable of a bundle as the bundle itself.
+        if not child.is_file() or child.resolve() in bundle_executables:
             continue
         with child.open("rb") as stream:
             magic = stream.read(4)
@@ -117,13 +133,8 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
         description = run("Identify nested code", "file", "-b", str(child))
         if b"Mach-O" in description:
             sign(child, b"executable" in description)
-    bundles = sorted(
-        (p for p in files if p.is_dir() and p.suffix in {".app", ".framework", ".xpc", ".bundle"}),
-        key=lambda p: len(p.parts), reverse=True,
-    )
     for bundle in bundles:
-        if bundle.suffix != ".bundle" or (bundle / "Contents/MacOS").is_dir():
-            sign(bundle, bundle.suffix in {".app", ".xpc"})
+        sign(bundle, bundle.suffix in {".app", ".xpc"})
     sign(app, permissions=True)
     run("Verify nested code signatures", "codesign", "--verify", "--deep", "--strict", str(app))
 
