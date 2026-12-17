@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { readDesktopVosProviders, type DesktopVosProviders } from '../vivi-vos-models.js';
 import { appendManagedCommand, appendManagedPermissions, appendManagedPolicies, appendManagedPlugin, appendManagedSkills, type ManagedPluginEntry } from './managed-plugin-config.js';
 import { managedPermissionRules } from '../agent-tool/runtime.js';
 import { isLimitFailoverConfigured } from '../limit-failover/policy.js';
@@ -56,6 +57,7 @@ interface ManagedConfigFile {
   plugins: ManagedPluginEntry[];
   skills: string[];
   commands: Record<string, { description: string; template: string }>;
+  providers?: DesktopVosProviders;
   permissions?: ReturnType<typeof managedPermissionRules>;
   policies?: Parameters<typeof appendManagedPolicies>[1];
 }
@@ -97,6 +99,15 @@ export const createManagedConfigRuntime = ({
   const spacePermissionDefaultFile = env.OPENCHAMBER_SPACE_PERMISSION_DEFAULT_FILE;
   const permissionLimitFiles = spacePermissionDefaultFile ? [...policyFilePaths(), spacePermissionDefaultFile] : undefined;
   let managedDir = instanceDir;
+  const desktopVosFile = env.OPENCHAMBER_VIVI_ASR_FILE;
+  let desktopVosProviders: DesktopVosProviders = {};
+  const refreshDesktopVos = async () => {
+    if (!desktopVosFile) return false;
+    const latest = await readDesktopVosProviders(desktopVosFile).catch(() => desktopVosProviders);
+    if (isDeepStrictEqual(desktopVosProviders, latest)) return false;
+    desktopVosProviders = latest;
+    return true;
+  };
 
   const materializeAuthoring = async (targetDir: string) => {
     const extension = await materializeAuthoringSkill({ fsPromises, instanceDir: targetDir, openchamberVersion });
@@ -127,6 +138,7 @@ export const createManagedConfigRuntime = ({
     const filePath = path.join(targetDir, MANAGED_CONFIG_FILE_NAME);
     await fsPromises.mkdir(targetDir, { recursive: true });
     const config: ManagedConfigFile = { plugins: [...disabled, ...directories, ...extensionPlugins], skills, commands };
+    if (Object.keys(desktopVosProviders).length > 0) config.providers = desktopVosProviders;
     if (policies.length > 0) config.policies = policies;
     if (permissions.length > 0) config.permissions = permissions;
     const text = `${JSON.stringify(config, null, 2)}\n`;
@@ -248,7 +260,14 @@ export const createManagedConfigRuntime = ({
     return writing;
   };
 
+  const desktopVosTimer = desktopVosFile ? setInterval(() => {
+    void refreshDesktopVos().then(async (changed) => {
+      if (changed && !closed && ownsConfigFile()) await writeLatestConfigFile();
+    }).catch(() => {});
+  }, 30_000).unref() : undefined;
+
   const buildManagedChildEnv = async () => {
+    await refreshDesktopVos();
     managedDir = instanceDir;
     cancelPluginReload();
     const childEnv: Record<string, string> = agentToolRuntime ? agentToolRuntime.createChildEnv() : {};
@@ -270,6 +289,11 @@ export const createManagedConfigRuntime = ({
     if (agentToolRuntime) content = appendManagedPermissions(content, managedPermissionRules({ includeControl: true, includeWorkflow: true }));
     content = appendManagedSkills(content, enabled.skills);
     for (const [name, command] of Object.entries(enabled.commands)) content = appendManagedCommand(content, name, command);
+    if (Object.keys(desktopVosProviders).length) {
+      const config = JSON.parse(content ?? '{}');
+      config.providers = { ...desktopVosProviders, ...config.providers };
+      content = JSON.stringify(config);
+    }
     return { ...childEnv, OPENCODE_CONFIG_CONTENT: content };
   };
 
@@ -308,6 +332,7 @@ export const createManagedConfigRuntime = ({
 
   const stopPluginReloads = () => {
     closed = true;
+    clearInterval(desktopVosTimer);
     cancelPluginReload();
   };
 

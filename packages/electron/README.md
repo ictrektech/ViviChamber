@@ -884,3 +884,9 @@ available in the same settings. Model listings are read from V-Scheduler’s
 
 在本地工作区打开「设置 → 语音」，启用听写后选择 V-Scheduler，再按主机名称选择 ASR
 模型。原有本地听写和 OpenAI 兼容服务仍可选。
+
+**VOS conversation models.** Saved VOS accounts expose their conversation
+models as additional **V-Scheduler · host** entries in the local model picker.
+Automatic routing and named models use the selected host, with the
+Chat Completions, Responses or Messages transport from its catalog. Normal
+OpenCode providers and custom provider configurations remain selectable.

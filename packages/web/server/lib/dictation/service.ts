@@ -2,7 +2,8 @@ import { readVoiceKey } from '../tts/voice-keys.js';
 import { approvedProviderKey } from '../tts/provider-keys.js';
 import { detectTextLanguage } from '../tts/language-detect.js';
 
-import { readFile, rm } from 'fs/promises';
+import { rm } from 'fs/promises';
+import { readDesktopVosBridge } from '../vivi-vos-models.js';
 import path from 'path';
 import { z } from 'zod';
 
@@ -72,11 +73,7 @@ async function vosSchedulerAsr() {
   let key = process.env.OPENCHAMBER_VOS_CAPABILITY;
   const desktopConfig = process.env.OPENCHAMBER_VIVI_ASR_FILE;
   if (!origin && desktopConfig) {
-    const desktop = z.object({
-      origin: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/),
-      key: z.string().regex(/^[0-9a-f]{64}$/),
-    }).parse(JSON.parse(await readFile(desktopConfig, 'utf8')));
-    ({ origin, key } = desktop);
+    ({ origin, key } = await readDesktopVosBridge(desktopConfig));
   }
   if (!origin || !key) throw new Error('V-Scheduler dictation requires a connected VOS host.');
   const response = await fetch(new URL('/v1/audio/models', origin), {

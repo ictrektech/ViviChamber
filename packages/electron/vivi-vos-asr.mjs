@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { createVosChatProxy } from './vivi-vos-chat.mjs';
 import { schedulerAsrModels } from '../../ictrek.app/runtime/scheduler-models.mjs';
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -21,20 +22,38 @@ async function audioForm(req) {
 
 export async function startVosAsrBridge({ hosts, request }) {
   const key = randomBytes(32).toString('hex');
-  const readModels = async (host) => {
-    const response = await request(host, routePrefix + '/api/v1/models');
-    if (!response.ok) throw new Error('V-Scheduler model discovery failed.');
-    const catalog = await response.json();
-    return schedulerAsrModels(catalog).filter(({ id }) => id.length <= 460);
+  const catalogs = new Map();
+  const readCatalog = async (host) => {
+    const previous = catalogs.get(host.id);
+    if (previous && previous.host === host.origin && previous.until > Date.now()) return previous.pending;
+    const pending = (async () => {
+      const response = await request(host, routePrefix + '/api/v1/models');
+      if (!response.ok) throw new Error('V-Scheduler model discovery failed.');
+      return response.json();
+    })();
+    catalogs.set(host.id, { host: host.origin, until: Date.now() + 30_000, pending });
+    try { return await pending; }
+    catch (error) {
+      if (catalogs.get(host.id)?.pending === pending) catalogs.delete(host.id);
+      throw error;
+    }
   };
+  const readModels = async (host) => schedulerAsrModels(await readCatalog(host)).filter(({ id }) => id.length <= 460);
+  const origin = () => 'http://127.0.0.1:' + server.address().port;
+  const handleChat = createVosChatProxy({ request, catalog: readCatalog, origin, key });
   const server = createServer(async (req, res) => {
     function reply(status, body) {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
     }
     try {
-      if (req.headers.authorization !== 'Bearer ' + key) return reply(401, { error: 'Invalid desktop ASR authorization.' });
+      if (req.headers.authorization !== 'Bearer ' + key && req.headers['x-api-key'] !== key) {
+        return reply(401, { error: 'Invalid ViviChamber model authorization.' });
+      }
       const available = (await hosts()).filter((host) => host.password);
+      if (req.url === '/v1/chat/providers' || req.url.startsWith('/hosts/')) {
+        return await handleChat(req, res, available, reply);
+      }
       if (req.method === 'GET' && req.url === '/v1/audio/models') {
         const results = await Promise.allSettled(available.map(async (host) => {
           const models = await readModels(host);
@@ -81,5 +100,5 @@ export async function startVosAsrBridge({ hosts, request }) {
     server.listen(0, '127.0.0.1', resolve);
   });
   server.unref();
-  return { origin: 'http://127.0.0.1:' + server.address().port, key, close: () => server.close() };
+  return { origin: origin(), key, close: () => server.close() };
 }

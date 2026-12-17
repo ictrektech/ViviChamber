@@ -85,3 +85,35 @@ test('desktop ASR uses the selected host, filters capabilities, and strips its l
   assert.deepEqual(await (await fetch(endpoint, { method: 'POST', headers, body })).json(), { text: 'transcript' });
   assert.deepEqual(transcribed, ['host-b']);
 });
+
+test('VOS conversation providers are additive and preserve the selected transport and host', async (t) => {
+  const { startVosAsrBridge } = await import('./vivi-vos-asr.mjs');
+  const id = 'aaf47950-6875-47d7-87cc-2526498e9dbe';
+  const host = { id, origin: 'https://vos.test', name: 'QA', password: 'stored' };
+  const requests = [];
+  const bridge = await startVosAsrBridge({
+    hosts: () => [host],
+    async request(target, route, options) {
+      assert.equal(target.id, id);
+      if (route.endsWith('/models')) return Response.json({ models: [
+        { qualified: 'auto', name: 'Auto', endpoints: ['/v1/chat/completions'] },
+        { qualified: 'node-b/model', name: 'Responses', endpoints: ['/v1/responses'] },
+        { qualified: 'node-c/model', name: 'Messages', endpoints: ['/v1/messages'] },
+        { id: 'node-d/asr', kind: 'asr' },
+      ] });
+      assert.equal(JSON.parse(options.body).model, 'node-b/model');
+      requests.push(route);
+      return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+    },
+  });
+  t.after(bridge.close);
+  const headers = { authorization: 'Bearer ' + bridge.key };
+  const providers = await (await fetch(bridge.origin + '/v1/chat/providers', { headers })).json();
+  assert.equal(Object.keys(providers).length, 3);
+  assert.equal(providers['vivi-vos-' + id + '-chat'].models.auto.modelID, 'auto');
+  const route = providers['vivi-vos-' + id + '-responses'].settings.baseURL + '/responses';
+  const result = await fetch(route, { method: 'POST', headers, body: JSON.stringify({ model: 'node-b/model', input: 'Test' }) });
+  assert.equal(result.status, 200);
+  assert.equal(await result.text(), 'data: [DONE]\n\n');
+  assert.deepEqual(requests, ['/api/com.ictrek.v-scheduler/v1/responses']);
+});
