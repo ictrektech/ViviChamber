@@ -191,7 +191,20 @@ def local_release(options):
         raise RuntimeError("An exact source SHA and VOS release version are required")
     info = json.loads(gh("api", f"repos/{REPO}/actions/runs/{options.run}"))
     required_pipeline = ".github/workflows/prepare-paired-release.yml" if options.paired else ".github/workflows/vivichamber-desktop.yml"
-    if info["head_sha"] != options.commit or info["path"] != required_pipeline or info["conclusion"] != "success":
+    retry = info["head_sha"] != options.commit
+    if retry:
+        if not (options.paired and info["event"] == "workflow_dispatch" and info["head_branch"] == "main"):
+            raise RuntimeError("Unexpected desktop source")
+        repo = str(Path(__file__).resolve().parents[3])
+        def git(*args):
+            return run("Validate manual preparation source", "git", "-C", repo, *args).decode().strip()
+        if git("rev-parse", "HEAD") != info["head_sha"] or git("rev-parse", "refs/tags/vos-openchamber-v" + options.version + "^{commit}") != options.commit:
+            raise RuntimeError("Manual preparation does not match the local workflow and release tag")
+        git("merge-base", "--is-ancestor", options.commit, "HEAD")
+        git("diff", "--quiet", options.commit, "HEAD", "--", ".", ":!.github/workflows/prepare-paired-release.yml",
+            ":!.github/workflows/vivichamber-desktop.yml", ":!.github/workflows/vos-release.yml",
+            ":!packages/electron/scripts/sign-vivichamber-macos.py", ":!packages/electron/README.md")
+    if info["path"] != required_pipeline or info["conclusion"] != "success":
         raise RuntimeError("GitHub Actions did not provide a successful build from the expected source")
     dest = options.output.resolve()
     dest.mkdir(parents=True, mode=0o700, exist_ok=False)
@@ -257,7 +270,7 @@ def local_release(options):
            "--notes", "macOS apps and disk images signed and notarized locally. Windows x64 built in GitHub Actions.",
            *(str(file) for file in [*artifacts, checksums]))
         gh("workflow", "run", "vos-release.yml", "-R", REPO, "--ref",
-           "vos-openchamber-v" + options.version, "-f", f"desktop_run={options.run}")
+           "main" if retry else "vos-openchamber-v" + options.version, "-f", f"desktop_run={options.run}")
         print("Triggered paired VOS and ViviChamber promotion.")
     print(dest)
 

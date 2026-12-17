@@ -39,8 +39,15 @@ jobs:
           git checkout --detach "$RELEASE_SHA"
           echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
           test "$version" = "$(cat ictrek.app/VERSION)"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" \
-            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .conclusion=="success") | .head_sha' | grep -Fx "$RELEASE_SHA"
+          prep="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" \
+            --jq 'select(.path==".github/workflows/prepare-paired-release.yml" and .conclusion=="success") | .head_sha' )"
+          if [[ "$prep" != "$RELEASE_SHA" ]]; then
+            # A manual retry runs only these workflows from main and checks out the original tag.
+            test "$GITHUB_REF" = refs/heads/main
+            test "$prep" = "$GITHUB_SHA"
+            git merge-base --is-ancestor "$RELEASE_SHA" "$prep"
+            git diff --exit-code --quiet "$RELEASE_SHA" "$prep" -- . ':!.github/workflows/prepare-paired-release.yml' ':!.github/workflows/vivichamber-desktop.yml' ':!.github/workflows/vos-release.yml' ':!packages/electron/scripts/sign-vivichamber-macos.py' ':!packages/electron/README.md'
+          fi
           tag="v$version"
           draft="$(gh release view "$tag" --json isDraft,targetCommitish --jq '[.isDraft,.targetCommitish]|@tsv')"
           [[ "$draft" == $'true\t'"$RELEASE_SHA" ]]

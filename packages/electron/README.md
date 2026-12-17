@@ -910,6 +910,13 @@ python3 packages/electron/scripts/sign-vivichamber-macos.py \
   "$HOME/dev/build/openchamber/<vos-version>/signed-desktop" --paired
 ```
 
+If the macOS 15 ARM runner pool is unavailable, dispatch
+`gh workflow run prepare-paired-release.yml --ref main` for the current version.
+This uses macOS 26 ARM and checks out the existing VOS trigger tag for every build.
+Use the retry run ID and the original tag commit for signing. Keep main unchanged
+through promotion. The retry accepts only release workflow, signer and desktop
+README differences from the tag. Never move the release tag to retry a build.
+
 Windows packaging keeps its own signing configuration.
 Open **Settings → About → Check for updates** to check the latest official
 GitHub release of `ictrektech/openchamber`. **Automatic updates** downloads

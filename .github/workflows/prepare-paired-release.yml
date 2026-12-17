@@ -1,6 +1,7 @@
 name: Prepare paired OpenChamber and ViviChamber release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['vos-openchamber-v*']
 
@@ -12,15 +13,31 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_version: ${{ steps.version.outputs.release_version }}
+      source_sha: ${{ steps.version.outputs.source_sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: version
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#vos-openchamber-v}"
+          version="$(cat ictrek.app/VERSION)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ]]
+          tag="refs/tags/vos-openchamber-v$version"
+          source="$(git rev-parse --verify "$tag^{commit}")"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            git merge-base --is-ancestor "$source" HEAD
+          else
+            test "$GITHUB_REF" = "$tag"
+            test "$source" = "$GITHUB_SHA"
+          fi
+          echo "source_sha=$source" >> "$GITHUB_OUTPUT"
           echo "release_version=$version" >> "$GITHUB_OUTPUT"
   desktop:
     needs: version
     uses: ./.github/workflows/vivichamber-desktop.yml
     with:
       release_version: ${{ needs.version.outputs.release_version }}
+      source_sha: ${{ needs.version.outputs.source_sha }}
