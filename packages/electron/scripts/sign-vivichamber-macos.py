@@ -16,8 +16,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Lock
+import time
 
 REPO = "ictrektech/openchamber"
+DISK_IMAGE_LOCK = Lock()
 MACHS = {bytes.fromhex(value) for value in (
     "feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca",
 )}
@@ -157,8 +160,18 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     archive.unlink()
     run("Archive notarized Mac app", "ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive))
     os.symlink("/Applications", work / "Applications")
-    run("Build Mac disk image", "hdiutil", "create", "-volname", "ViviChamber",
-        "-srcfolder", str(work), "-format", "UDZO", str(disk))
+    # Keep app notarization parallel, but let hdiutil use the disk subsystem alone.
+    with DISK_IMAGE_LOCK:
+        for attempt in range(3):
+            try:
+                run(f"Build {arch} Mac disk image", "hdiutil", "create", "-volname", "ViviChamber",
+                    "-srcfolder", str(work), "-format", "UDZO", str(disk))
+                break
+            except RuntimeError:
+                if attempt == 2:
+                    raise
+                disk.unlink(missing_ok=True)
+                time.sleep(5)
     run("Sign Mac disk image", "codesign", "--force", "--sign", identity, *keychain_flags,
         "--timestamp", str(disk))
     notarize(disk)
