@@ -8,9 +8,14 @@ const notice = byId('notice');
 const list = byId('hosts');
 const save = byId('save-button');
 for (const [id, en, zh] of [
+  ['web-label','HTTPS port (address port or 1180)','网页端口（默认使用地址中的端口或 1180）'],
+  ['optional-label','Optional SSH and internal HTTP','可选 SSH 和内部 HTTP'],
+  ['optional-hint','Only HTTPS is required for models. Test SSH or internal HTTP separately after saving. No login is sent over HTTP.', '模型仅需 HTTPS。保存后可单独检查 SSH 和内部 HTTP。HTTP 不发送登录凭据。'],
+  ['ssh-label','SSH port (optional)','SSH 端口（可选）'], ['ssh-user','SSH user (optional)','SSH 账号（可选）'],
+  ['debug-label','Internal HTTP port','内部 HTTP 调试端口'],
   ['title', 'VOS hosts', 'VOS 主机'], ['add-title', 'Add or update a host', '添加或更新主机'],
   ['address-label', 'IP address or HTTPS URL', 'IP 地址或 HTTPS URL'], ['name-label', 'Name', '名称'],
-  ['user-label', 'VOS username', 'VOS 用户名'], ['password-label', 'VOS password', 'VOS 密码'],
+  ['user-label', 'VOS username (required)', 'VOS 用户名（必填）'], ['password-label', 'VOS password', 'VOS 密码'],
   ['tls-label', 'Custom VOS certificate', '自定义 VOS 证书'], ['pin-label', 'Certificate SHA-256 fingerprint', '证书 SHA-256 指纹'],
   ['save-button', 'Connect', '连接'], ['hosts-title', 'Connected hosts', '已配置的主机'],
   ['filter-label', 'Find a host, app, or model', '查找主机、应用或模型'],
@@ -56,6 +61,9 @@ function modelName(model) {
 
 function connectionError(error) {
   const message = error.message.replace(/^Error invoking remote method .*?: Error: /, '');
+  if (message.includes('Invalid VOS port')) return t('Use a port from 1 to 65535.', '端口范围为 1 到 65535。');
+  if (message.includes('valid VOS credentials')) return t('Enter your VOS username and password.', '请填写 VOS 用户名和密码。');
+  if (message.includes('Invalid SSH user')) return t('Check the SSH username.', '请检查 SSH 账号。');
   if (message.includes('Enter a SHA-256')) return t('Enter a valid SHA-256 fingerprint.', '请输入有效的 SHA-256 证书指纹。');
   if (/VOS_CERT_CHANGED|ERR_CERT/.test(message)) {
     return t('Certificate verification failed. Check the host address and saved fingerprint.', '证书校验失败。请核对主机地址和已保存的指纹，证书变更后请先向管理员确认。');
@@ -115,6 +123,38 @@ function showOperation(title, ...content) {
   operationBody.replaceChildren(...content);
   byId('operation-status').textContent = '';
   if (!operationPanel.open) operationPanel.showModal();
+}
+
+function sshActions(host) {
+  const target = host.sshUser+'@'+new URL(host.origin).hostname+':'+host.sshPort;
+  return [
+    action(t('Connect SSH','连接 SSH'), () => {
+      const secret = element('input');
+      secret.type = 'password';
+      secret.autocomplete = 'off';
+      const key = element('input');
+      const keyLabel = element('label',t('Private key path (optional)','本机私钥绝对路径（可选）'));
+      const passwordLabel = element('label',t('System password or key passphrase','系统密码或私钥口令'));
+      keyLabel.append(key);
+      passwordLabel.append(secret);
+      operationPanel.addEventListener('close',()=>{secret.value='';},{once:true});
+      showOperation(target, element('p', t(
+        'Verify the host key in a terminal first. Leave both fields empty for local SSH keys. Access expires in 30 minutes. Approve each operation separately.',
+        '首次连接请先在终端核对主机密钥。两项留空使用本机默认密钥。授权 30 分钟有效，每次操作单独确认。')),
+        keyLabel, passwordLabel, action(t('Connect','连接'),async()=>{
+          const password = secret.value;
+          secret.value = '';
+          const ok = await request('ssh-connect',{id:host.id,password,key:key.value.trim()});
+          notice.textContent = target+' · '+(ok ? t('SSH ready. Type @SSH in chat.','SSH 已连接，在聊天中输入 @SSH。') :
+            t('Check the host key, account, port, credentials and remote access settings.','请检查主机密钥、账号、端口、凭据及远程访问设置。'));
+          operationPanel.close();
+        }));
+    }),
+    action(t('Disconnect SSH','断开 SSH'),async()=>{
+      await request('ssh-disconnect',{id:host.id});
+      notice.textContent = target+' · '+t('SSH disconnected','SSH 已断开');
+    }),
+  ];
 }
 
 async function configureInstall(host, app, sourceId) {
@@ -205,16 +245,29 @@ function render() {
     section.append(element('h3', [host.name, host.username, host.origin].filter(Boolean).join(' · ')));
     section.append(element('p', current?.error || (current?.online
       ? (current.signedIn ? t('Connected', '已连接') : t('Online · sign in to read apps', '在线 · 登录后可读取应用'))
-      : t('Checking…', '检查中…'))));
+      : t('Not checked', '未检测'))));
     const buttons = element('div', undefined, 'actions');
     buttons.append(
       action(t('Open VOS', '打开 VOS'), () => request('portal', { id: host.id })),
       action(t('Refresh', '刷新'), () => Promise.all([refresh(host), request('refresh-skills', {id:host.id})])),
+      ...(host.sshUser ? ['ssh','debug'] : ['debug']).map(kind => action((kind === 'ssh' ? 'SSH ' + host.sshUser + ':' + host.sshPort : 'HTTP :' + host.debugPort) + t(' · Test',' · 检测'), async () => {
+        const ok = await request('check-access', {id:host.id,kind});
+        notice.textContent = [host.name, host.origin, kind === 'ssh' ? 'SSH' : 'HTTP', ok ? t('Reachable','可达') : t('Unavailable','不可达')].join(' · ');
+      })),
+      ...(host.sshUser ? [action(t('Copy SSH command','复制 SSH 命令'), async () => {
+        await request('copy-ssh', {id:host.id});
+        notice.textContent = t('Run in your terminal. Verify the host key before signing in.', '在终端中运行，核对主机密钥后登录。');
+      }), ...sshActions(host)] : []),
       action(t('Edit', '编辑'), () => {
         form.elements.password.value = '';
-        for (const key of ['origin', 'name', 'username', 'pin']) form.elements[key].value = host[key] || '';
+        for (const key of ['origin', 'name', 'username', 'pin', 'sshUser', 'sshPort', 'debugPort']) form.elements[key].value = host[key] || '';
+        form.elements.webPort.value = new URL(host.origin).port || '443';
         form.elements.origin.readOnly = true;
-        form.elements.username.readOnly = true;
+        form.elements.webPort.readOnly = true;
+        form.dataset.editId = host.id;
+        form.elements.username.readOnly = Boolean(host.username);
+        form.elements.password.required = !host.hasLogin;
+        if (host.hasLogin) form.elements.password.placeholder = t('Leave blank to reuse saved password','留空使用已保存的密码');
         byId('cancel-edit').hidden = false;
         form.elements.name.focus();
       }),
@@ -269,8 +322,12 @@ function render() {
 
 function resetForm() {
   form.reset();
+  delete form.dataset.editId;
+  form.elements.webPort.readOnly = false;
   form.elements.origin.readOnly = false;
   form.elements.username.readOnly = false;
+  form.elements.password.required = true;
+  form.elements.password.placeholder = '';
   byId('cancel-edit').hidden = true;
 }
 
@@ -283,6 +340,7 @@ form.addEventListener('submit', async (event) => {
   notice.textContent = t('Connecting…', '连接中…');
   try {
     const data = Object.fromEntries(new FormData(form));
+    data.editId = form.dataset.editId;
     form.elements.password.value = '';
     let result = await request('save', data);
     if (result.fingerprint) {

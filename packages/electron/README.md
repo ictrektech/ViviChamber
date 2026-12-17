@@ -825,7 +825,29 @@ ViviChamber builds the OpenChamber desktop client with a separate application ID
 and desktop browser profile. The local workspace still starts the bundled OpenCode
 server. Use **Settings → VOS → VOS hosts → Add or manage hosts** or **File → VOS Hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
 host. Enter its IP address or HTTPS origin, then supply a VOS username and
-password. A bare IP uses HTTPS port 1180. For a self-signed certificate, verify the SHA-256 fingerprint
+password. A bare IP uses HTTPS port 1180. To reach a forwarded gateway enter
+its external port in the HTTPS field. Models and apps only require HTTPS.
+Under Optional access, set SSH (22), its account and internal HTTP (1182)
+independently. Test checks an SSH banner or an unauthenticated HTTP ping.
+Keep internal HTTP private. A successful VOS login is required to save a host.
+Leave the SSH username empty to disable SSH. With an SSH user, copy the SSH
+command to a terminal and verify the host key first. Choose Connect SSH with
+a system password, local key or SSH agent. Type @SSH in chat, select the host,
+check health, list containers or failed services, and approve individual
+container starts/restarts or service restarts. No automatic elevation.
+Disconnect SSH to revoke access. Credentials expire after 30 minutes or on
+edit, removal or exit. No public VOS API changes.
+
+新增主机必须验证 VOS 用户名和密码。网页默认 1180，映射后请填外部端口。
+模型和应用只需要 HTTPS。SSH 账号留空即停用，端口留空默认 22。
+内部 HTTP 默认 1182，仅匿名检测，请勿暴露到公网。
+配置 SSH 账号后，复制 SSH 命令到终端核对主机密钥，再点「连接 SSH」，
+使用系统密码、本机私钥或 SSH 代理。聊天输入 @SSH 选择主机，检查资源、
+容器和失败服务。启动或重启容器、重启服务均需逐次确认，使用当前账号权限。
+点「断开 SSH」撤销授权。凭据仅在内存中保留 30 分钟，编辑、移除或退出即失效。
+VOS 公共 API 不变。
+
+For a self-signed certificate, verify the SHA-256 fingerprint
 with the administrator before choosing **Trust and connect**. Cancel ends the
 attempt. A successful login remembers the fingerprint for that account and
 host. A changed certificate requires checking and updating the fingerprint

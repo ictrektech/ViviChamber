@@ -1,6 +1,7 @@
+import {vosAccount} from './vivi-vos-client.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { vosOAuthRequest, vosOrigin, vosRequest, workspaceApp } from './vivi-vos-client.mjs';
+import { vosAccess, sshTarget, vosOAuthRequest, vosOrigin, vosRequest, workspaceApp } from './vivi-vos-client.mjs';
 
 test('addresses select HTTPS and reject credentials, paths, and unsupported schemes', () => {
   assert.equal(vosOrigin('192.168.1.35'), 'https://192.168.1.35:1180');
@@ -152,4 +153,33 @@ test('auto binds tool results to each host and OpenCode session even with shared
   assert.notEqual(await turn(hosts[1], 'ses_parent'), first);
   assert.equal(await turn(hosts[0], 'ses_child', 'tool'), child);
   assert.equal(await turn(hosts[0], 'ses_parent', 'tool'), first);
+});
+
+test('an HTTPS forward does not change optional SSH or internal HTTP ports', () => {
+  assert.equal(vosOrigin('edge.example', '8443'), 'https://edge.example:8443');
+  assert.equal(vosOrigin('edge.example:443'), 'https://edge.example');
+  assert.deepEqual(vosAccess({}), {sshPort:22, debugPort:1182, sshUser:''});
+  assert.throws(()=>sshTarget({origin:'https://example.test'}));
+  const host = {origin:vosOrigin('edge.example:8443'), ...vosAccess({sshUser:'vivibit',sshPort:'2202',debugPort:'9182'})};
+  assert.deepEqual(sshTarget(host),['-p','2202','vivibit@edge.example']);
+  assert.equal(host.debugPort,9182);
+  assert.throws(()=>vosAccess({sshUser:'-oProxyCommand=foo'}));
+  for (const port of ['65536', '-1', '0', '1.5']) {
+    assert.throws(()=>vosAccess({debugPort:port}));
+    assert.throws(()=>vosOrigin('edge.example',port));
+  }
+});
+
+test('new hosts always require VOS credentials, including SSH-only legacy records',()=>{
+  const origin='https://lab.test:1180';
+  const old={id:'old',origin,username:''};
+  const saved={id:'saved',origin,username:'alice',password:'stored'};
+  const items=[old,saved];
+  assert.throws(()=>vosAccount(items,origin,'','test'));
+  assert.throws(()=>vosAccount(items,origin,'bob','','old'));
+  assert.throws(()=>vosAccount(items,origin,'alice',''));
+  assert.throws(()=>vosAccount(items,origin,'alice','test','old'));
+  assert.equal(vosAccount(items,origin,'bob','test','old'),old);
+  assert.equal(vosAccount(items,origin,'alice','','saved'),saved);
+  assert.equal(vosAccount([],origin,'bob','test'),undefined);
 });

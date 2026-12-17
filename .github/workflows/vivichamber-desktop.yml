@@ -94,7 +94,7 @@ jobs:
           printf 'VIVICHAMBER_VERSION=%s\n' "$desktop_version" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - name: Verify VOS host client
-        run: node --test packages/electron/vivi-vos-client.test.mjs packages/electron/scripts/packaged-app-contents.test.cjs
+        run: node --test packages/electron/vivi-vos-client.test.mjs packages/electron/vivi-vos-skills.test.mjs packages/electron/vivi-vos-ssh.test.mjs packages/electron/scripts/packaged-app-contents.test.cjs
       - name: Restore assets for this source commit
         uses: ./.github/actions/restore-shared-web
         with:

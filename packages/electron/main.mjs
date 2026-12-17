@@ -1351,7 +1351,7 @@ const spawnLocalServer = async () => {
     attachedToRunningService = true;
     applyApplicationMenu();
   }
-  await configureVosAsr().catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
+  await configureVosAsr({askpass: dir => sshManager.writeAskpassFiles(dir), blocked: remoteHosts.isBlocked}).catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
   const handle = serverServiceEnabled() ? await startServerService(config) : await startEmbeddedServer(config);
   reconcileMacLoginItem();
   const url = buildLocalUrl(handle.getPort());

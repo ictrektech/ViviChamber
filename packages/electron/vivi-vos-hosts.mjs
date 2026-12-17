@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron';
+import { createSshSessions } from './vivi-vos-ssh.mjs';
+import { createConnection } from 'node:net';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -6,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { startAgentSkills } from './vivi-vos-skills.mjs';
 import { startVosAsrBridge } from './vivi-vos-asr.mjs';
 import { vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
-import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
+import { certFingerprint, vosOrigin, vosAccount, vosRequest, vosAccess, sshTarget } from './vivi-vos-client.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => app.isPackaged ? app.getAppPath()
@@ -18,6 +20,16 @@ const instances = new Map();
 const contexts = new Map();
 let manager;
 let agentSkills;
+let ssh;
+async function approveSsh(host, command) {
+  const zh = app.getLocale().startsWith('zh');
+  const {response} = await dialog.showMessageBox({
+    type:'warning', message:zh ? '通过 SSH 执行以下命令？启动或重启可能影响服务。' : 'Run this SSH command? Starting or restarting can disrupt services.',
+    detail: ['ssh '+sshTarget(host).join(' '), command, zh ? '结果会返回给当前请求的智能体。' : 'Output goes to the requesting agent.'].join('\n\n'),
+    buttons:zh ? ['取消','仅执行一次'] : ['Cancel','Run once'],defaultId:0,cancelId:0,
+  });
+  return response === 1;
+}
 
 async function skillCall(host, route, options) {
   let token = await platformToken(host);
@@ -74,7 +86,7 @@ function changeHosts(change) {
 }
 
 function publicHosts(hosts) {
-  return hosts.map(({ id, name, origin, username, pin }) => ({ id, name, origin, username, pin }));
+  return hosts.map(({ id, name, origin, username, pin, ...rest }) => ({ id, name, origin, username, pin, hasLogin:Boolean(username && rest.password), ...vosAccess(rest) }));
 }
 
 function configureCertificates(partition, host) {
@@ -160,22 +172,23 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   const hosts = await loadHosts();
   if (command === 'list') return publicHosts(hosts);
   if (command === 'save') {
-    const origin = vosOrigin(data.origin);
+    const origin = vosOrigin(data.origin, data.webPort);
     const name = String(data.name || new URL(origin).hostname).trim().slice(0, 100);
     const username = String(data.username ?? '').trim().slice(0, 200);
     const pin = String(data.pin ?? '').replace(/[:\s]/g, '').toLowerCase();
     if (pin && !/^[0-9a-f]{64}$/.test(pin)) throw new Error('Enter a SHA-256 certificate fingerprint.');
     const password = String(data.password ?? '');
-    if (password.length > 1024 || (password && !username)) throw new Error('Enter valid VOS credentials.');
+    if (password.length > 1024 || !username) throw new Error('Enter valid VOS credentials.');
     if (password && !safeStorage.isEncryptionAvailable()) throw new Error('The operating-system credential store is unavailable.');
     let updated;
     let fresh;
     const next = await changeHosts(async (items) => {
-      const existing = items.find((host) => host.origin === origin && host.username === username);
+      const existing = vosAccount(items, origin, username, password, data.editId);
       updated = {
-        id: existing?.id || randomUUID(), name, origin, username, pin,
+        id: existing?.id || randomUUID(), name, origin, username, pin, ...vosAccess(data),
         password: password ? safeStorage.encryptString(password).toString('base64') : existing?.password,
       };
+      if (!updated.password) throw new Error('Enter valid VOS credentials.');
       if (existing?.pin && !pin) updated.pin = existing.pin;
       const validation = session.fromPartition('vivi-vos-validation-' + randomUUID());
       let observed;
@@ -188,7 +201,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
       try {
         // Establish trust with a credential-free request before attempting login.
         await vosRequest(validation.fetch.bind(validation), origin, '/ping', { expectJson: false });
-        if (updated.password) fresh = await login(updated, validation);
+        fresh = await login(updated, validation);
       } catch (error) {
         if (observed && updated.pin && observed !== updated.pin) throw new Error('VOS_CERT_CHANGED');
         if (observed && !updated.pin && /ERR_CERT_(AUTHORITY_INVALID|COMMON_NAME_INVALID)/.test(error.message)) {
@@ -206,15 +219,50 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
       throw error;
     });
     if (!Array.isArray(next)) return next;
+    ssh?.disconnect(updated.id);
     contexts.delete(updated.id);
+    void agentSkills?.refresh().catch(()=>{});
     if (fresh) contexts.set(updated.id, fresh);
     hostSession(updated);
     return publicHosts(next);
   }
   const host = hosts.find((item) => item.id === data.id);
   if (!host) throw new Error('VOS host was removed.');
+  if (command === 'ssh-connect') {
+    if (!ssh || !host.sshUser || !host.username || !host.password) return false;
+    return ssh.connect(host, {key:data.key,password:data.password});
+  }
+  if (command === 'ssh-disconnect') return ssh?.disconnect(host.id);
+  if (command === 'copy-ssh') {
+    clipboard.writeText(['ssh', ...sshTarget(host)].join(' '));
+    return;
+  }
+  if (command === 'check-access') {
+    const remote = new URL(host.origin);
+    const {sshPort,debugPort} = vosAccess(host);
+    if (data.kind === 'debug') {
+      const endpoint = new URL('http://' + remote.hostname + ':' + debugPort + '/ping');
+      const response = await fetch(endpoint, {redirect:'error',credentials:'omit',signal:AbortSignal.timeout(4000)}).catch(()=>null);
+      await response?.body?.cancel();
+      return Boolean(response?.ok);
+    }
+    if (data.kind !== 'ssh') return false;
+    return new Promise(resolve => {
+      const socket = createConnection({host:remote.hostname.replace(/^\[|\]$/g,''),port:sshPort});
+      const finish = ok => { clearTimeout(timer); socket.destroy(); resolve(ok); };
+      const timer = setTimeout(() => finish(false),4000);
+      socket.once('error',()=>finish(false));
+      socket.once('end',()=>finish(false));
+      let banner = '';
+      socket.on('data', chunk => {
+        banner += chunk.toString('ascii');
+        if (banner.includes('\n') || banner.length > 255) finish(banner.startsWith('SSH-'));
+      });
+    });
+  }
   if (command === 'delete') {
     for (const [key, win] of instances) if (key.startsWith(host.id + ':')) win.close();
+    ssh?.disconnect(host.id);
     contexts.delete(host.id);
     await hostSession(host).clearStorageData();
     return publicHosts(await changeHosts((items) => items.filter((item) => item.id !== host.id)));
@@ -300,12 +348,13 @@ export function showVosHosts(locale = app.getLocale()) {
 
 let asrBridge;
 
-export async function configureVosAsr() {
+export async function configureVosAsr(options) {
   if (asrBridge) return;
+  ssh = createSshSessions(options);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
   agentSkills = await startAgentSkills({
     root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
-    hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill,
+    hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill, ssh, approveSsh,
   }).catch(() => undefined);
   void agentSkills?.refresh().catch(() => {});
   asrBridge = await startVosAsrBridge({

@@ -15,6 +15,8 @@ test('local skills stay available without VOS and host access is isolated and re
   let confirm=false;
   const bridge=await startAgentSkills({
     root,hosts:async()=>hosts,approve:async()=>approved,
+    ssh:{request:async(host,command,confirm)=>await confirm()?{status:200,output:host.id+' '+command}:{status:403}},
+    approveSsh:async()=>approved,
     reimbursement:fileURLToPath(new URL('../../ictrek.app/runtime/skills/reimbursement/',import.meta.url)),
     approveRepair:async(host,target,operation)=>confirm && host.id==='b' && ['p2p:sample:user','other',appId].includes(target) && Boolean(operation),
     call:async(host,path,options)=>{
@@ -66,4 +68,16 @@ test('local skills stay available without VOS and host access is isolated and re
   assert.equal((await fetch(b.url,{headers:b.headers})).status,410);
   await bridge.refresh();
   assert.equal(bridge.nameFor('b',appId),undefined);
+  hosts.push({id:'ssh',name:'lab',origin:'https://lab.test:8443',sshUser:'user',sshPort:2222});
+  await bridge.refresh();
+  assert.equal(bridge.nameFor('ssh',null),undefined);
+  Object.assign(hosts.at(-1),{username:'admin',password:'encrypted'});
+  await bridge.refresh();
+  const only=await access('ssh',null);
+  const restart=()=>fetch(only.url+'/ssh',{method:'POST',headers:{...only.headers,'x-ssh-action':'restart-container','x-ssh-name':'demo'}});
+  approved=false;
+  assert.equal((await restart()).status,403);
+  approved=true;
+  assert.deepEqual(await (await restart()).json(),{output:'ssh docker restart demo'});
+  assert.equal((await fetch(only.url+'/ssh',{headers:only.headers})).status,200);
 });

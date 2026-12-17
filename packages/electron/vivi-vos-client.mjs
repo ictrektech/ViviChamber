@@ -4,14 +4,45 @@ export const workspaceApp = 'com.ictrek.openchamber';
 export const workspacePath = '/app/' + workspaceApp + '/';
 const callback = 'https://app.vos-platform.internal/callback';
 
-export function vosOrigin(input) {
+function port(value, fallback) {
+  const raw = String(value ?? '').trim() || String(fallback);
+  if (!/^[1-9]\d{0,4}$/.test(raw) || Number(raw) > 65535) throw new Error('Invalid VOS port.');
+  return Number(raw);
+}
+
+export function vosAccount(items, origin, username, password, editId) {
+  const match = items.find(h => h.origin === origin && h.username === username);
+  const existing = editId ? items.find(h => h.id === editId) : match;
+  if (!username.trim() || (!password && !(editId && existing?.username && existing?.password)) ||
+      (editId && (!existing || existing.origin !== origin || (existing.username && existing.username !== username) ||
+        (match && match !== existing)))) throw new Error('Enter valid VOS credentials.');
+  return existing;
+}
+
+export function vosAccess({sshPort, debugPort, sshUser}) {
+  const user = String(sshUser ?? '').trim();
+  if (user && !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(user)) throw new Error('Invalid SSH user.');
+  return {sshPort: port(sshPort,22), debugPort: port(debugPort,1182), sshUser:user};
+}
+
+export function sshTarget(host) {
+  const {sshPort,sshUser} = vosAccess(host);
+  if (!sshUser) throw new Error('Invalid SSH user.');
+  const hostname = new URL(host.origin).hostname.replace(/^\[|\]$/g,'');
+  if (!/^[a-z0-9:][a-z0-9.:-]*$/i.test(hostname)) throw new Error('Invalid SSH host.');
+  return ['-p', String(sshPort), sshUser + '@' + hostname];
+}
+
+export function vosOrigin(input, webPort) {
   const address = String(input ?? '').trim();
   const supplied = address.includes('://');
   const url = new URL(supplied ? address : 'https://' + address);
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('Enter a VOS IP address or HTTPS origin.');
   }
-  if (!supplied && !url.port) url.port = '1180';
+  if (webPort) url.port = String(port(webPort,1180));
+  else if (!supplied && !url.port && !/:443$/.test(address)) url.port = '1180';
+  if (url.port === '0') throw new Error('Invalid VOS port.');
   return url.origin;
 }
 
