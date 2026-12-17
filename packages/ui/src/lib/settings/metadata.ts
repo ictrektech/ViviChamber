@@ -1,3 +1,4 @@
+import { isDesktopLocalOriginActive } from '@/lib/desktop';
 import type { SidebarSection } from '@/constants/sidebar';
 import type { IconName } from '@/components/icon/icons';
 import { isIsolatedSpacesPageVisible } from '@/lib/spaces/release';
@@ -32,6 +33,7 @@ export type SettingsPageSlug =
   | 'about'
   | 'integrations'
   | 'im-bot'
+  | 'vos-hosts'
   | 'vos-guide'
   | 'vos-api-operations'
   | 'vos-diagnostics'
@@ -57,6 +59,7 @@ export const SETTINGS_PAGE_ORDER: SettingsPageSlug[] = [
   'voice',
   'integrations',
   'im-bot',
+  'vos-hosts',
   'vos-guide',
   'vos-api-operations',
   'vos-diagnostics',
@@ -107,6 +110,7 @@ export interface SettingsPageMeta {
   isAvailable?: (ctx: SettingsRuntimeContext) => boolean;
 }
 
+const isVosDesktop = (ctx: SettingsRuntimeContext) => ctx.isDesktop && isDesktopLocalOriginActive();
 const isVosWorkspace = (ctx: SettingsRuntimeContext) => ctx.isWeb && Boolean(globalThis.window?.__OPENCHAMBER_VOS_BASE__);
 
 export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
@@ -286,10 +290,11 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
   { slug: 'about', title: 'About', group: 'general', kind: 'single', keywords: ['about', 'version', 'updates', 'release', 'changelog', 'canary', 'channel'], isAvailable: (ctx) => !ctx.isVSCode },
   { slug: 'integrations', title: 'Integrations', group: 'general', kind: 'single', keywords: ['integration', 'connect', 'oauth', 'github', 'linear', 'extension', 'claude', 'plugin'], isAvailable: (ctx) => !ctx.isVSCode },
-  { slug: 'im-bot', title: 'IM bot', group: 'general', kind: 'single', keywords: ['telegram', 'wechat', 'slack', 'discord', 'feishu', 'lark', 'wecom', 'dingtalk', 'qq'], isAvailable: isVosWorkspace },
+  { slug: 'im-bot', title: 'IM bot', group: 'general', kind: 'single', keywords: ['telegram', 'wechat', 'slack', 'discord', 'feishu', 'lark', 'wecom', 'dingtalk', 'qq'], isAvailable: (ctx) => isVosWorkspace(ctx) || isVosDesktop(ctx) },
+  { slug: 'vos-hosts', title: 'VOS hosts', group: 'vos', kind: 'single', keywords: ['vos', 'hosts', 'IP', '主机'], isAvailable: isVosDesktop },
   { slug: 'vos-guide', title: 'VOS user and API guide', group: 'vos', kind: 'single', keywords: ['vos', 'docs', 'api'], isAvailable: isVosWorkspace },
   { slug: 'vos-api-operations', title: 'VOS API operations', group: 'vos', kind: 'single', keywords: ['vos', 'api', 'approvals', 'gitea', 'garm'], isAvailable: isVosWorkspace },
-  { slug: 'vos-diagnostics', title: 'VOS diagnostics and repair', group: 'vos', kind: 'single', keywords: ['vos', 'diagnostics', 'repair'], isAvailable: isVosWorkspace },
+  { slug: 'vos-diagnostics', title: 'VOS diagnostics and repair', group: 'vos', kind: 'single', keywords: ['vos', 'diagnostics', 'repair'], isAvailable: (ctx) => isVosWorkspace(ctx) || isVosDesktop(ctx) },
   {
     slug: 'extensions',
     title: 'Extensions',
@@ -391,6 +396,8 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
       return 'plug';
     case 'im-bot':
       return 'robot-2';
+    case 'vos-hosts':
+      return 'server';
     case 'vos-guide':
       return 'book-open';
     case 'vos-api-operations':

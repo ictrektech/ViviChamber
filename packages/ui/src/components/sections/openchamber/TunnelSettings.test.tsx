@@ -5,6 +5,7 @@ import { Window } from 'happy-dom';
 
 import { I18nProvider } from '@/lib/i18n';
 import { invalidateSettingsCache } from '@/lib/persistence';
+import { useUIStore } from '@/stores/useUIStore';
 import { TunnelSettings } from './TunnelSettings';
 
 const SAVED_TUNNEL = { id: 'preset-1', name: 'staging-box', hostname: 'oc-staging.example.test' };
@@ -69,6 +70,9 @@ describe('TunnelSettings after a failed load', () => {
           savedMode = /"tunnelMode":"([^"]+)"/.exec(body)?.[1] ?? savedMode;
         }
         return Response.json({ tunnelMode: savedMode });
+      }
+      if (path === '/api/openchamber/tunnel/start') {
+        return Response.json({ code: 'ui_password_required', error: 'Restart with --ui-password' }, { status: 403 });
       }
       if (path === '/api/openchamber/tunnel/status') {
         if (statusGate) await statusGate;
@@ -136,6 +140,25 @@ describe('TunnelSettings after a failed load', () => {
     });
     await settle();
   };
+
+  test('local desktop routes a missing tunnel password to the password settings', async () => {
+    savedMode = 'quick';
+    Object.assign(dom, {
+      __OPENCHAMBER_ELECTRON__: { runtime: 'electron' },
+      __OPENCHAMBER_API_BASE_URL__: 'http://127.0.0.1:3100',
+      __OPENCHAMBER_LOCAL_ORIGIN__: 'http://127.0.0.1:3100',
+    });
+    await render();
+    await pickType('Start tunnel');
+    expect(container.textContent).not.toContain('--ui-password');
+    const open = spyOn(useUIStore.getState(), 'openSettingsAt').mockImplementation(() => {});
+    try {
+      await pickType('Set password');
+      expect(open).toHaveBeenCalledWith('general', 'sessions.desktop-ui-password');
+    } finally {
+      open.mockRestore();
+    }
+  });
 
   for (const failure of ['network', 'http'] as const) {
     test(`picking a type after a ${failure} failure saves only the type and loads the saved tunnels`, async () => {

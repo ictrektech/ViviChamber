@@ -26,3 +26,7 @@ dialog h2 { margin: 0; }
 dialog pre { white-space: pre-wrap; font: inherit; overflow-wrap: anywhere; }
 .profile-options { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
 .profile-options label { flex-direction: row; align-items: center; }
+
+#fingerprint { display: block; overflow-wrap: anywhere; line-height: 1.6; }
+#save-button { align-self: end; }
+#notice { color: light-dark(#a83020, #ffafa0); }

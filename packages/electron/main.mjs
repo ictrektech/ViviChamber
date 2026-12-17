@@ -114,7 +114,7 @@ import { requestRemoteHostUpdate } from './remote-host-update.mjs';
 import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
-import { configureVosAsr, showVosHosts } from './vivi-vos-hosts.mjs';
+import { configureVosAsr, desktopVosSettings, showVosHosts } from './vivi-vos-hosts.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
@@ -3414,6 +3414,8 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
   if (fileDownloadSink.handles(command)) return fileDownloadSink.invoke(browserWindow, command, args, senderWebContents);
   if (remoteHosts.intercepts(browserWindow, command, args)) return remoteHosts.answer(command, args);
   switch (command) {
+    case 'desktop_vos_settings':
+      return desktopVosSettings(args);
     case 'desktop_collect_local_diagnostics':
       {
         const ssh = collectSshBufferDiagnostics(sshManager.diagnosticLogSnapshots());
@@ -4620,7 +4622,7 @@ const buildMacMenu = (locale = 'en') => {
         {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',
-          click: () => showVosHosts(),
+          click: () => showVosHosts(locale),
         },
         {
           label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',
@@ -4730,7 +4732,7 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',
-          click: () => showVosHosts(),
+          click: () => showVosHosts(locale),
         },
         {
           label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',

@@ -96,7 +96,7 @@ test('VOS conversation providers are additive and preserve the selected transpor
     async request(target, route, options) {
       assert.equal(target.id, id);
       if (route.endsWith('/models')) return Response.json({ models: [
-        { qualified: 'auto', name: 'Auto', endpoints: ['/v1/chat/completions'] },
+        { qualified: 'auto', name: 'Auto', kind: 'chat', endpoints: ['chat_completions', 'ocr'], capabilities: ['chat', 'ocr'] },
         { qualified: 'node-b/model', name: 'Responses', endpoints: ['/v1/responses'] },
         { qualified: 'node-c/model', name: 'Messages', endpoints: ['/v1/messages'] },
         { id: 'node-d/asr', kind: 'asr' },

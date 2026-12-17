@@ -823,12 +823,26 @@ bun run lint
 
 ViviChamber builds the OpenChamber desktop client with a separate application ID
 and desktop browser profile. The local workspace still starts the bundled OpenCode
-server. Use **File → VOS Hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
+server. Use **Settings → VOS → VOS hosts → Add or manage hosts** or **File → VOS Hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
 host. Enter its IP address or HTTPS origin, then supply a VOS username and
-password. A bare IP uses HTTPS port 1180. For a host with a custom certificate,
-enter the verified SHA-256 fingerprint. Credentials are stored using the
+password. A bare IP uses HTTPS port 1180. For a self-signed certificate, verify the SHA-256 fingerprint
+with the administrator before choosing **Trust and connect**. Cancel ends the
+attempt. A successful login remembers the fingerprint for that account and
+host. A changed certificate requires checking and updating the fingerprint
+in **Edit → Custom VOS certificate**. A manually supplied pin is also supported. Credentials are stored using the
 operating-system credential store. Removing an entry clears its local
 browser session. It leaves the remote VOS account and data in place.
+
+In **Settings → OpenChamber → IM bot** or **Settings → VOS → Diagnostics and repair**,
+choose a connected account to open that host's installed OpenChamber page.
+For public tunnels use **Settings → General → Password and network access**
+to set the desktop UI password, save and restart before starting a tunnel.
+
+在「设置 → VOS → VOS 主机」添加主机。首次连接自签名主机时，先向管理员核对
+SHA-256 指纹，再点「信任并连接」。证书更换后需核对新指纹，在「编辑 → 自定义
+VOS 证书」更新。打开「设置 → OpenChamber → IM 机器人」或「设置 → VOS →
+诊断与修复」，选择已连接的账号，进入对应主机上的 OpenChamber。公网隧道需要
+在「设置 → 通用 → 密码与网络访问」设置桌面 UI 密码，保存并重启后再启动。
 
 Each entry shows connection status and accessible apps and V-Scheduler models.
 Choose **Open workspace** to use that host’s installed OpenChamber, including

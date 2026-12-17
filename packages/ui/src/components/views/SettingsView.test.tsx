@@ -118,6 +118,36 @@ describe('SettingsView voice search availability', () => {
     });
   }
 
+  test('ViviChamber opens the selected VOS account from desktop settings', async () => {
+    const calls: Record<string, string>[] = [];
+    Object.assign(windowInstance, {
+      __OPENCHAMBER_ELECTRON__: { runtime: 'electron' },
+      __OPENCHAMBER_API_BASE_URL__: 'http://127.0.0.1:3100',
+      __OPENCHAMBER_LOCAL_ORIGIN__: 'http://127.0.0.1:3100',
+      __OPENCHAMBER_DESKTOP__: {
+        invoke: async (command: string, args: Record<string, string>) => {
+          if (command !== 'desktop_vos_settings') return null;
+          calls.push(args);
+          return [{ id: 'test', name: 'Lab', origin: 'https://vos.test', username: 'alice' }];
+        },
+      },
+    });
+    const previous = useUIStore.getState().settingsPage;
+    try {
+      await act(async () => root.render(<I18nProvider><SettingsView visiblePageSlugs={['vos-hosts', 'im-bot', 'vos-diagnostics']} /></I18nProvider>));
+      for (const [title, action] of [['VOS hosts', 'Open workspace'], ['IM bot', 'IM bot'], ['Diagnostics and repair', 'Diagnostics and repair']]) {
+        const buttons = (label: string) => Array.from(host.querySelectorAll('button')).filter(item => item.textContent?.trim() === label);
+        expect(buttons(title).length).toBeGreaterThan(0);
+        await act(async () => buttons(title)[0].click());
+        expect(host.textContent).toContain('alice');
+        await act(async () => buttons(action).at(-1)?.click());
+      }
+      expect(calls.filter(call => call.id === 'test').map(call => call.action)).toEqual(['workspace', 'bots', 'diagnostics']);
+    } finally {
+      await act(async () => { useUIStore.setState({ settingsPage: previous }); });
+    }
+  });
+
   test('VOS workspace settings keep bots with OpenChamber and open VOS tools in settings', async () => {
     const ui = useUIStore.getState();
     const pageSlugs = ['im-bot', 'vos-guide', 'vos-api-operations', 'vos-diagnostics'] as const;

@@ -30,6 +30,16 @@
       <div id="hosts"></div>
     </section>
   </main>
+  <dialog id="trust" aria-labelledby="trust-title">
+    <h2 id="trust-title"></h2>
+    <p id="trust-origin"></p>
+    <code id="fingerprint"></code>
+    <p id="trust-hint"></p>
+    <form method="dialog" class="actions">
+      <button id="trust-cancel" value="cancel" autofocus></button>
+      <button id="trust-accept" value="accept"></button>
+    </form>
+  </dialog>
   <dialog id="operations" aria-labelledby="operation-title">
     <header class="actions">
       <h2 id="operation-title"></h2>

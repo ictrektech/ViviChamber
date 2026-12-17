@@ -1,4 +1,4 @@
-const chinese = navigator.language.startsWith('zh');
+const chinese = window.viviVos.chinese;
 document.documentElement.lang = chinese ? 'zh-CN' : 'en';
 const t = (en, zh) => chinese ? zh : en;
 const byId = (id) => document.getElementById(id);
@@ -54,9 +54,34 @@ function modelName(model) {
   return model.name || model.qualified || model.id || model.model_id || model.model || t('Unnamed model', '未命名模型');
 }
 
+function connectionError(error) {
+  const message = error.message.replace(/^Error invoking remote method .*?: Error: /, '');
+  if (message.includes('Enter a SHA-256')) return t('Enter a valid SHA-256 fingerprint.', '请输入有效的 SHA-256 证书指纹。');
+  if (/VOS_CERT_CHANGED|ERR_CERT/.test(message)) {
+    return t('Certificate verification failed. Check the host address and saved fingerprint.', '证书校验失败。请核对主机地址和已保存的指纹，证书变更后请先向管理员确认。');
+  }
+  if (/VOS HTTP 40[13]|VOS error/.test(message)) return t('Check the VOS account, password and permissions.', '请检查 VOS 账号、密码和权限。');
+  if (/net::|timeout/i.test(message)) return t('Cannot reach this host. Check the address, port and network.', '无法连接主机，请检查地址、端口和网络。');
+  return message;
+}
+
+async function confirmCertificate({ origin, fingerprint }) {
+  const dialog = byId('trust');
+  byId('trust-title').textContent = t('Trust this VOS certificate?', '信任这台 VOS 主机的证书？');
+  byId('trust-origin').textContent = origin + ' · SHA-256';
+  byId('fingerprint').textContent = fingerprint.match(/../g).join(':').toUpperCase();
+  byId('trust-hint').textContent = t('Verify the fingerprint with your administrator. Continuing saves it for this host and account after sign-in.', '请与管理员核对指纹。确认后才会发送登录信息，登录成功后为该主机和账号记住此证书。');
+  byId('trust-cancel').textContent = t('Cancel', '取消');
+  byId('trust-accept').textContent = t('Trust and connect', '信任并连接');
+  dialog.returnValue = '';
+  dialog.showModal();
+  await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+  return dialog.returnValue === 'accept';
+}
+
 async function refresh(host) {
   try { status.set(host.id, await request('probe', { id: host.id })); }
-  catch (error) { status.set(host.id, { error: error.message }); }
+  catch (error) { status.set(host.id, { error: connectionError(error) }); }
   render();
 }
 
@@ -201,6 +226,7 @@ function render() {
       action(t('Open VOS', '打开 VOS'), () => request('portal', { id: host.id })),
       action(t('Refresh', '刷新'), () => refresh(host)),
       action(t('Edit', '编辑'), () => {
+        form.elements.password.value = '';
         for (const key of ['origin', 'name', 'username', 'pin']) form.elements[key].value = host[key] || '';
         form.elements.origin.readOnly = true;
         form.elements.username.readOnly = true;
@@ -276,13 +302,21 @@ form.addEventListener('submit', async (event) => {
   try {
     const data = Object.fromEntries(new FormData(form));
     form.elements.password.value = '';
-    hosts = await request('save', data);
+    let result = await request('save', data);
+    if (result.fingerprint) {
+      if (!await confirmCertificate(result)) {
+        notice.textContent = t('Connection cancelled.', '已取消连接。');
+        return;
+      }
+      result = await request('save', { ...data, pin: result.fingerprint });
+    }
+    hosts = result;
     resetForm();
     notice.textContent = '';
     render();
     await Promise.allSettled(hosts.map(refresh));
   } catch (error) {
-    notice.textContent = error.message;
+    notice.textContent = connectionError(error);
   } finally {
     save.disabled = false;
   }
@@ -292,4 +326,4 @@ request('list').then((saved) => {
   hosts = saved;
   render();
   return Promise.allSettled(hosts.map(refresh));
-}).catch((error) => { notice.textContent = error.message; });
+}).catch((error) => { notice.textContent = connectionError(error); });

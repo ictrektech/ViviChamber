@@ -85,7 +85,7 @@ def signing_identity(export, temp):
 
 def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlements):
     arch_label = "arm64" if arch == "arm64" else "x86_64"
-    work = dest / f"mac-{arch}"
+    work = entitlements.parent / f"mac-{arch}"
     work.mkdir()
     run("Extract CI app", "ditto", "-x", "-k", str(source), str(work))
     app = work / "ViviChamber.app"
@@ -182,15 +182,14 @@ def local_release(options):
         raise RuntimeError("GitHub Actions did not provide a successful build from the expected source")
     dest = options.output.resolve()
     dest.mkdir(parents=True, mode=0o700, exist_ok=False)
-    input_dir = dest / "unsigned"
-    gh("run", "download", str(options.run), "-R", REPO, "--pattern", "desktop-*", "--dir", str(input_dir))
-
     config = json.loads((Path.home() / ".apple.json").read_text())["common"]
     developer_id = config["certificates"]["developerIdApplication"]
     apple = config["appStoreConnect"]
     checkout = Path(__file__).resolve().parents[3]
-    with tempfile.TemporaryDirectory(prefix="vivi-signing-", dir=dest) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".vivi-signing-", dir=dest) as tmp:
         tmp = Path(tmp)
+        input_dir = tmp / "unsigned"
+        gh("run", "download", str(options.run), "-R", REPO, "--pattern", "desktop-*", "--dir", str(input_dir))
         entitlements = tmp / "entitlements.plist"
         entitlements.write_bytes(run(
             "Read entitlements at the CI source commit", "git", "-C", str(checkout), "show",
@@ -208,8 +207,8 @@ def local_release(options):
                 for arch in ("arm64", "x64")
             ]
             artifacts = [artifact for job in jobs for artifact in job.result()]
-    for name in (f"ViviChamber-{options.version}-win-x64.exe", "signing-win-x64.txt"):
-        artifacts.append(Path(shutil.copy2(input_dir / "desktop-win-x64" / name, dest)))
+        for name in (f"ViviChamber-{options.version}-win-x64.exe", "signing-win-x64.txt"):
+            artifacts.append(Path(shutil.copy2(input_dir / "desktop-win-x64" / name, dest)))
     checksums = dest / "SHA256SUMS.txt"
     with checksums.open("w", encoding="utf-8") as stream:
         for file in artifacts:

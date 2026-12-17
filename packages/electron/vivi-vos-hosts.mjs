@@ -179,17 +179,36 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
         id: existing?.id || randomUUID(), name, origin, username, pin,
         password: password ? safeStorage.encryptString(password).toString('base64') : existing?.password,
       };
-      const validation = session.fromPartition('vivi-vos-validation');
-      configureCertificates(validation, updated);
+      if (existing?.pin && !pin) updated.pin = existing.pin;
+      const validation = session.fromPartition('vivi-vos-validation-' + randomUUID());
+      let observed;
+      validation.setCertificateVerifyProc((request, callback) => {
+        if (request.hostname !== new URL(origin).hostname || !request.certificate?.data) return callback(-3);
+        observed = certFingerprint(request.certificate.data);
+        if (updated.pin) return callback(observed === updated.pin ? 0 : -2);
+        callback(-3);
+      });
       try {
+        // Establish trust with a credential-free request before attempting login.
+        await vosRequest(validation.fetch.bind(validation), origin, '/ping', { expectJson: false });
         if (updated.password) fresh = await login(updated, validation);
-        else await vosRequest(validation.fetch.bind(validation), origin, '/ping', { expectJson: false });
+      } catch (error) {
+        if (observed && updated.pin && observed !== updated.pin) throw new Error('VOS_CERT_CHANGED');
+        if (observed && !updated.pin && /ERR_CERT_(AUTHORITY_INVALID|COMMON_NAME_INVALID)/.test(error.message)) {
+          throw Object.assign(new Error('VOS_CERT_CONFIRM'), { origin, observed });
+        }
+        throw error;
       } finally {
+        validation.setCertificateVerifyProc(null);
         await validation.closeAllConnections();
         await validation.clearStorageData();
       }
       return [...items.filter((item) => item.id !== updated.id), updated];
+    }).catch((error) => {
+      if (error.message === 'VOS_CERT_CONFIRM') return { origin: error.origin, fingerprint: error.observed };
+      throw error;
     });
+    if (!Array.isArray(next)) return next;
     contexts.delete(updated.id);
     if (fresh) contexts.set(updated.id, fresh);
     for (const [id, active] of workspaceWindows) {
@@ -228,9 +247,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   }
   if (command === 'portal') return openRemote(host, '/');
   if (['workspace', 'bots', 'diagnostics'].includes(command)) {
-    const settings = { bots: '?settings=im-bot', diagnostics: '?settings=vos-diagnostics' }[command] ?? '';
-    const route = host.password ? workspacePath + settings : '/#/app/app-drawer/' + workspaceApp + '/openchamber';
-    return openRemote(host, route, Boolean(host.password));
+    return openHostPage(host, command);
   }
   const call = async (route, options) => client(host, route, { ...options, token: await platformToken(host) });
   if (command === 'diagnostic-prompt') {
@@ -273,13 +290,30 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   throw new Error('Unknown VOS hosts command.');
 });
 
-export function showVosHosts() {
+function openHostPage(host, command) {
+  const settings = { bots: '?settings=im-bot', diagnostics: '?settings=vos-diagnostics' }[command] ?? '';
+  const route = host.password ? workspacePath + settings : '/#/app/app-drawer/' + workspaceApp + '/openchamber';
+  return openRemote(host, route, Boolean(host.password));
+}
+
+export async function desktopVosSettings({ action, locale, id }) {
+  if (action === 'manage') return showVosHosts(locale);
+  const hosts = await loadHosts();
+  if (action === 'list') return hosts.map(({ id, name, username, origin }) => ({ id, name, username, origin }));
+  const host = hosts.find((item) => item.id === id);
+  if (!host || (!host.password && action !== 'workspace')) throw new Error('VOS_LOGIN_REQUIRED');
+  if (!['bots', 'diagnostics', 'workspace'].includes(action)) throw new Error('Unknown VOS action');
+  return openHostPage(host, action);
+}
+
+export function showVosHosts(locale = app.getLocale()) {
   if (manager && !manager.isDestroyed()) { manager.focus(); return; }
   manager = new BrowserWindow({
     title: 'ViviChamber · VOS',
     width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
+      additionalArguments: ['--vivi-language=' + (locale.startsWith('zh') ? 'zh' : 'en')],
       contextIsolation: true, sandbox: true, nodeIntegration: false,
     },
   });

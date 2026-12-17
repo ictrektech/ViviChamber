@@ -19,6 +19,7 @@ const SETTINGS_PAGE_TITLE_KEYS = {
   git: 'settings.page.git.title',
   integrations: 'settings.page.integrations.title',
   'im-bot': 'settings.page.imBot.title',
+  'vos-hosts': 'settings.page.vosHosts.title',
   'vos-guide': 'settings.page.vosGuide.title',
   'vos-api-operations': 'settings.page.vosApiOperations.title',
   'vos-diagnostics': 'settings.page.vosDiagnostics.title',

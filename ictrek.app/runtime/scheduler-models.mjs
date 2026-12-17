@@ -33,7 +33,9 @@ export function schedulerModels(payload) {
     if (NON_CHAT_KINDS.has(kind)) return [];
     const upstream = `${row.upstream_id ?? ''} ${row.upstream_name ?? ''} ${row.upstream_source ?? ''}`.toLowerCase();
     if (upstream.includes('v-lens') || upstream.includes('ocr')) return [];
-    if (capabilities.includes('ocr') || endpoints.includes('ocr')) return [];
+    // V-Scheduler's auto route advertises every supported endpoint, including OCR.
+    const auto = (row.qualified ?? row.id) === 'auto' && kind === 'chat';
+    if (!auto && (capabilities.includes('ocr') || endpoints.includes('ocr'))) return [];
     let api;
     if (endpoints.some(e => ['chat', 'chat/completions', 'chat_completions'].includes(e))) api = 'openai-chat-completions';
     else if (endpoints.some(e => ['responses', 'response'].includes(e))) api = 'openai-responses';

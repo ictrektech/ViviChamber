@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Icon } from "@/components/icon/Icon";
-import { requestFileAccess, type DesktopSettings } from '@/lib/desktop';
+import { isDesktopLocalOriginActive, requestFileAccess, type DesktopSettings } from '@/lib/desktop';
 import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -166,6 +166,7 @@ interface TunnelStatusResponse {
 }
 
 interface TunnelStartResponse {
+  code?: string;
   ok?: boolean;
   error?: string;
   url?: string;
@@ -407,6 +408,7 @@ export const TunnelSettings: React.FC = () => {
   const [tunnelInfo, setTunnelInfo] = React.useState<TunnelInfo | null>(null);
   const [activeTunnelMode, setActiveTunnelMode] = React.useState<TunnelMode | null>(null);
   const [qrDataUrl, setQrDataUrl] = React.useState<string | null>(null);
+  const [needsPassword, setNeedsPassword] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [managedRemoteValidationError, setManagedRemoteValidationError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
@@ -797,6 +799,7 @@ export const TunnelSettings: React.FC = () => {
 
   const handleProviderChange = React.useCallback(async (provider: string) => {
     setManagedRemoteValidationError(null);
+    setNeedsPassword(false);
     setErrorMessage(null);
     const capability = providerCapabilities.find((entry) => entry.provider === provider);
     const defaultMode = capability?.modes?.some((mode) => mode.key === tunnelMode)
@@ -864,6 +867,7 @@ export const TunnelSettings: React.FC = () => {
   }, [managedLocalConfigExtensionError, saveTunnelSettings]);
 
   const handleStart = React.useCallback(async () => {
+    setNeedsPassword(false);
     setErrorMessage(null);
     setApprovalUrl(null);
     setManagedRemoteValidationError(null);
@@ -916,6 +920,13 @@ export const TunnelSettings: React.FC = () => {
       const data = (await res.json()) as TunnelStartResponse;
 
       if (!res.ok || !data.ok) {
+        if (data.code === 'ui_password_required' && isDesktopLocalOriginActive()) {
+          setState('error');
+          setNeedsPassword(true);
+          setApprovalUrl(null);
+          setErrorMessage(t('settings.page.vosHosts.passwordRequired'));
+          return;
+        }
         if (tunnelMode === 'managed-remote' && typeof data.error === 'string' && data.error.includes('Managed remote tunnel token is required')) {
           setState('idle');
           setManagedRemoteValidationError(t('settings.openchamber.tunnel.toast.managedRemoteTokenRequiredBeforeStarting'));
@@ -1050,6 +1061,7 @@ export const TunnelSettings: React.FC = () => {
 
   const handleModeChange = React.useCallback(async (value: TunnelMode) => {
     setManagedRemoteValidationError(null);
+    setNeedsPassword(false);
     setErrorMessage(null);
     if (state !== 'active' && state !== 'stopping' && state !== 'starting') {
       setState('idle');
@@ -1770,7 +1782,13 @@ export const TunnelSettings: React.FC = () => {
                 <Icon name="external-link" className="size-3.5" />
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={handleStart}>{t('settings.openchamber.tunnel.actions.retry')}</Button>
+            {needsPassword ? (
+              <Button size="sm" variant="outline" onClick={() => useUIStore.getState().openSettingsAt('general', 'sessions.desktop-ui-password')}>
+                {t('settings.page.vosHosts.setPassword')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="ghost" onClick={handleStart}>{t('settings.openchamber.tunnel.actions.retry')}</Button>
+            )}
           </div>
         )}
       </SettingsSection>
