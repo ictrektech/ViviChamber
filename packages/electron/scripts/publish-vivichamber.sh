@@ -16,8 +16,11 @@ assets=(
   signing-mac-x64.txt
   signing-win-x64.txt
 )
-mapfile -t paths < <(printf '%s\n' "${assets[@]/#/$dist/}")
-for file in "${paths[@]}"; do test -s "$file"; done
+paths=()
+for file in "${assets[@]}"; do
+  test -s "$dist/$file"
+  paths+=("$dist/$file")
+done
 (cd "$dist" && sha256sum "${assets[@]}" > SHA256SUMS.txt)
 [[ "$mode" == publish ]] || exit 0
 
