@@ -92,6 +92,9 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     metadata = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     if metadata["CFBundleIdentifier"] != "com.ictrek.vivichamber":
         raise RuntimeError("Unexpected bundle identifier in the CI app")
+    native_version = re.sub(r"-vos\.0([1-9])$", r"-vos.\1", version)
+    if metadata.get("CFBundleShortVersionString") not in {native_version, version.split("-")[0]}:
+        raise RuntimeError("Unexpected bundle version in the CI app")
     actual = run("Read app architecture", "lipo", "-archs", str(app / "Contents/MacOS/ViviChamber"))
     if actual.decode().strip() != arch_label:
         raise RuntimeError("The CI app has a different architecture")
@@ -174,9 +177,14 @@ def local_release(options):
     config = json.loads((Path.home() / ".apple.json").read_text())["common"]
     developer_id = config["certificates"]["developerIdApplication"]
     apple = config["appStoreConnect"]
-    entitlements = Path(__file__).resolve().parent.parent / "resources/entitlements.mac.plist"
+    checkout = Path(__file__).resolve().parents[3]
     with tempfile.TemporaryDirectory(prefix="vivi-signing-", dir=dest) as tmp:
         tmp = Path(tmp)
+        entitlements = tmp / "entitlements.plist"
+        entitlements.write_bytes(run(
+            "Read entitlements at the CI source commit", "git", "-C", str(checkout), "show",
+            options.commit + ":packages/electron/resources/entitlements.mac.plist",
+        ))
         key = tmp / "AuthKey.p8"
         key.touch(mode=0o600)
         key.write_bytes(base64.b64decode(apple["privateKeyBase64"], validate=True))
@@ -194,9 +202,11 @@ def local_release(options):
     checksums = dest / "SHA256SUMS.txt"
     with checksums.open("w", encoding="utf-8") as stream:
         for file in artifacts:
+            digest = hashlib.sha256()
             with file.open("rb") as handle:
-                digest = hashlib.file_digest(handle, "sha256").hexdigest()
-            stream.write(f"{digest}  {file.name}\n")
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            stream.write(f"{digest.hexdigest()}  {file.name}\n")
     if options.paired:
         tag = "vivichamber-v" + options.version
         gh("release", "create", tag, "-R", REPO, "--draft", "--target", options.commit,
