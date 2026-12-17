@@ -64,7 +64,6 @@ jobs:
   installers:
     needs: web
     name: ${{ matrix.platform }} ${{ matrix.arch }}
-    environment: vivichamber-macos-signing
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -130,45 +129,19 @@ jobs:
           bun run build:notifier
           bun run bundle:main
           bun run rebuild:native
-      - name: Package macOS
+      - name: Stage macOS app for local signing
         if: runner.os == 'macOS'
         working-directory: packages/electron
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-          CSC_LINK: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_API_KEY_BASE64: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
-          APPLE_API_KEY_ID: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
-          REQUIRE_MAC_SIGNING: ${{ (inputs.release_version || inputs.candidate_version) != '' }}
         run: |
           set -euo pipefail
-          if [[ "$REQUIRE_MAC_SIGNING" == true ]]; then
-            : "${CSC_LINK:?Developer ID Application signing certificate is required}"
-          fi
-          if [[ -z "$CSC_LINK" ]]; then
-            unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER
-            CSC_IDENTITY_AUTO_DISCOVERY=false node ./scripts/package.mjs --mac "--$TARGET_ARCH" --publish=never -c.mac.notarize=false
-            echo "macOS: ad hoc signed; no notarization." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
-          else
-            : "${CSC_KEY_PASSWORD:?}" "${APPLE_API_KEY_BASE64:?}" "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER:?}"
-            umask 077
-            export APPLE_API_KEY="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
-            trap 'rm -f "$APPLE_API_KEY"' EXIT
-            printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$APPLE_API_KEY"
-            node ./scripts/package.mjs --mac "--$TARGET_ARCH" --publish=never
-            bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
-            codesign --verify --deep --strict "$bundle"
-            xcrun stapler validate "$bundle"
-            dmg="dist/ViviChamber-$VIVICHAMBER_VERSION-mac-$TARGET_ARCH.dmg"
-            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/vivi-notary.json"
-            node -e 'const r = require(process.argv[1]); if (r.status !== "Accepted") process.exit(1)' "$RUNNER_TEMP/vivi-notary.json"
-            xcrun stapler staple "$dmg"
-            xcrun stapler validate "$dmg"
-            echo "macOS: Developer ID signed and notarized. Disk image ticket verified." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          CSC_IDENTITY_AUTO_DISCOVERY=false node ./scripts/package.mjs \
+            --mac "--$TARGET_ARCH" --dir --publish=never -c.mac.notarize=false
+          bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
+          test -d "$bundle"
+          ditto -c -k --sequesterRsrc --keepParent "$bundle" "dist/ViviChamber-$VIVICHAMBER_VERSION-mac-$TARGET_ARCH-unsigned.zip"
       - name: Package Windows
         if: runner.os == 'Windows'
         working-directory: packages/electron
@@ -197,7 +170,6 @@ jobs:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
           path: |
-            packages/electron/dist/ViviChamber-*.dmg
             packages/electron/dist/ViviChamber-*.zip
             packages/electron/dist/ViviChamber-*.exe
             packages/electron/dist/signing-*.txt
