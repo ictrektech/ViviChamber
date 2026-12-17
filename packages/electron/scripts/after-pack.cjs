@@ -13,6 +13,11 @@ module.exports = async (context) => {
     : path.join(context.appOutDir, 'resources');
   const { readBinaryArchitecture } = await import('./binary-architecture.mjs');
   verifyPackagedAppContents(resourcesPath, { platform: context.electronPlatformName, arch: Arch[context.arch] }, readBinaryArchitecture);
+  // Directory builds can omit the cache configuration required by electron-updater.
+  const config = path.join(resourcesPath, 'app-update.yml');
+  if (['darwin', 'win32'].includes(context.electronPlatformName) && !fs.existsSync(config)) {
+    fs.writeFileSync(config, 'updaterCacheDirName: vivichamber-updater\n');
+  }
   if (context.electronPlatformName !== 'darwin') return;
 
   const executablePath = path.join(contentsPath, 'MacOS', appInfo.productFilename);

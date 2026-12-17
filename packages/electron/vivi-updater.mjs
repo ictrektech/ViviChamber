@@ -4,7 +4,7 @@ const publicKey = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAzbjb4djqfi1BiZbrnMWKmm7ct/irLqHhZ01vKTXa6YA=
 -----END PUBLIC KEY-----`;
 const releases = 'https://github.com/ictrektech/openchamber/releases/';
-const routes = ['', 'https://ghfast.top/'];
+const routes = ['', 'https://gh-proxy.com/', 'https://ghfast.top/'];
 const providers = new WeakMap();
 
 export function readUpdate(envelope, platform, arch, key = publicKey) {
@@ -44,7 +44,7 @@ export class ViviUpdater {
         const envelope = await response.json();
         return parse(envelope, process.platform, process.arch);
       } catch (error) {
-        if (prefix || error.message === 'Invalid ViviChamber update signature') throw error;
+        if (prefix === routes.at(-1) || error.message === 'Invalid ViviChamber update signature') throw error;
       }
     }
   }
@@ -58,14 +58,17 @@ export async function downloadUpdate(updater) {
   const provider = providers.get(updater);
   if (!provider) return updater.downloadUpdate();
   try {
-    return await updater.downloadUpdate();
-  } catch (error) {
-    if (!/net::ERR_|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|HTTP error:?(?:\s|\n)*(?:403|429|5\d\d)/i.test(error.message)) throw error;
-    provider.prefix = routes[1];
-    try {
-      return await updater.downloadUpdate();
-    } finally {
-      provider.prefix = '';
+    for (const prefix of routes) {
+      provider.prefix = prefix;
+      try {
+        return await updater.downloadUpdate();
+      } catch (error) {
+        const networkFailure = /net::ERR_|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|HTTP error:?\s*(?:403|429|5\d\d)/i.test(error.message)
+          || [403, 429].includes(error.statusCode) || error.statusCode >= 500;
+        if (!networkFailure || prefix === routes.at(-1)) throw error;
+      }
     }
+  } finally {
+    provider.prefix = '';
   }
 }

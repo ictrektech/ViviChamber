@@ -106,6 +106,10 @@ const main = async () => {
   const dirs = mode === '--staged' ? [path.join(electronRoot, 'resources', 'opencode-server')] : findPackagedServers();
   if (dirs.length === 0) throw new Error('No packaged OpenCode server found under packages/electron/dist');
   for (const dir of dirs) {
+    if (mode === '--packaged' && ['darwin', 'win32'].includes(platform)) {
+      const config = fs.readFileSync(path.join(path.dirname(dir), 'app-update.yml'), 'utf8');
+      if (!/^updaterCacheDirName:\s*\S+/m.test(config)) throw new Error('Missing desktop updater cache configuration');
+    }
     const runtime = mode === '--staged' ? process.execPath : runtimeFor(dir, arch);
     verifyOpenCodeServer(dir, { platform, arch, version, runtime });
     if (platform === 'darwin' && process.arch === arch) await verifyMacOSProcessProbe(dir, runtime);

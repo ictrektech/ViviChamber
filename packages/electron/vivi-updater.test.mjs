@@ -19,7 +19,7 @@ test('verify each native installer and reject tampering', () => {
   assert.throws(() => readUpdate({ ...envelope, payload: payload + ' ' }, 'darwin', 'x64', publicKey), /signature/);
 });
 
-test('retry public metadata through ghfast without credentials', async () => {
+test('retry public metadata through both mirrors without credentials', async () => {
   const provider = new ViviUpdater({}, {});
   const calls = [];
   provider.setRequestHeaders({ authorization: 'private' });
@@ -27,11 +27,12 @@ test('retry public metadata through ghfast without credentials', async () => {
     calls.push(url);
     assert.equal(options.credentials, 'omit');
     assert.equal(options.headers, undefined);
-    if (calls.length === 1) throw new Error('fetch failed');
+    if (calls.length < 3) throw new Error('fetch failed');
     return Response.json(envelope);
   }, (data) => readUpdate(data, 'darwin', 'arm64', publicKey));
   assert.equal(calls[0], 'https://github.com/ictrektech/openchamber/releases/latest/download/vivichamber-update.json');
-  assert.equal(calls[1], 'https://ghfast.top/' + calls[0]);
+  assert.equal(calls[1], 'https://gh-proxy.com/' + calls[0]);
+  assert.equal(calls[2], 'https://ghfast.top/' + calls[0]);
 });
 
 test('retry installer network failures only, retaining signed hash and restoring direct route', async () => {
@@ -41,12 +42,12 @@ test('retry installer network failures only, retaining signed hash and restoring
     const [file] = provider.resolveFiles(info);
     assert.equal(file.info.sha512, info.files[0].sha512);
     calls.push(file.url.href);
-    if (calls.length === 1) throw new Error('net::ERR_CONNECTION_RESET');
+    if (calls.length < 3) throw new Error('net::ERR_CONNECTION_RESET');
   } };
   const provider = new ViviUpdater({}, updater);
   await downloadUpdate(updater);
   await downloadUpdate(updater);
-  assert.deepEqual(calls, [info.files[0].url, 'https://ghfast.top/' + calls[0], calls[0]]);
+  assert.deepEqual(calls, [info.files[0].url, 'https://gh-proxy.com/' + calls[0], 'https://ghfast.top/' + calls[0], calls[0]]);
   updater.downloadUpdate = async () => { throw new Error('checksum mismatch'); };
   await assert.rejects(downloadUpdate(updater), /checksum mismatch/);
 });

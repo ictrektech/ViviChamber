@@ -874,14 +874,14 @@ GitHub release of `ictrektech/openchamber`. **Automatic updates** downloads
 applicable updates in the background for installation on quit. On macOS, first
 move the app to Applications. For older builds with a web-only update link,
 install the new version manually once. If GitHub is unreachable, the app retries
-public downloads through ghfast.top. It verifies the Ed25519 manifest signature
+public downloads through gh-proxy.com and then ghfast.top. It verifies the Ed25519 manifest signature
 and installer SHA-512. A failed verification blocks installation.
 The paired signer requires the matching local Ed25519 key at
 `~/.config/vivichamber/update.pem`. Keep it out of GitHub and CI.
 
 在「设置 → 关于」点「检查更新」，或开启自动更新，后台下载后退出时安装。
 macOS 请先将应用移入「应用程序」。旧版若只能打开网页，需手动安装一次新版。
-应用优先从 GitHub 正式发布获取更新，连接失败会通过 ghfast.top 重试公开下载。
+应用优先从 GitHub 正式发布获取更新，连接失败会依次通过 gh-proxy.com 和 ghfast.top 重试公开下载。
 签名或安装包校验失败时会停止安装。VOS 应用仍通过应用商店升级，接口不变。
 
 **Create Extension** in the File menu shows how to start `/new-extension`.
