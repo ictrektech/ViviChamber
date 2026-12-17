@@ -21,7 +21,16 @@ for file in "${assets[@]}"; do
   test -s "$dist/$file"
   paths+=("$dist/$file")
 done
-(cd "$dist" && sha256sum "${assets[@]}" > SHA256SUMS.txt)
+(
+  cd "$dist"
+  test -s SHA256SUMS.txt
+  expected="$(sha256sum "${assets[@]}" | LC_ALL=C sort)"
+  recorded="$(LC_ALL=C sort SHA256SUMS.txt)"
+  [[ "$recorded" == "$expected" ]] || {
+    echo "ViviChamber installer checksums do not match the signer manifest." >&2
+    exit 1
+  }
+)
 [[ "$mode" == publish ]] || exit 0
 
 tag="vivichamber-v$version"

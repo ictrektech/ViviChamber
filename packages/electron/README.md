@@ -837,14 +837,23 @@ selected host and account. **Open VOS** opens the host’s portal. **Restart**
 uses the selected VOS account’s permissions and requires confirmation.
 
 Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
-`main`. The VOS release workflow builds ViviChamber from the same release
-commit, checks the installer set and publishes both products. Desktop tags
-use `vivichamber-v<version>`, where the version matches the VOS package suffix. macOS release builds use the Developer ID Application certificate and
-App Store Connect notarization credentials in the restricted
-`vivichamber-macos-signing` GitHub environment. GitHub Actions checks the
-application signature and notarization ticket, then notarizes and verifies
-the disk image. A manual build with no candidate version uses ad hoc signing.
-Windows builds use their own signing configuration. Use **Check for
+`main`. The VOS release tag starts **Prepare paired OpenChamber and
+ViviChamber release**, which compiles both macOS architectures and Windows
+from the same commit. Apple credentials stay on the release operator’s Mac.
+Run the local signing command from the checkout after the preparation run
+succeeds. It reads `~/.apple.json`, verifies the CI source, notarizes and
+staples the Mac apps and disk images, and stages the desktop release. With
+`--paired`, it triggers the GitHub Actions workflow that publishes the VOS
+package and the desktop release together.
+
+```bash
+python3 packages/electron/scripts/sign-vivichamber-macos.py \
+  <preparation-run-id> <vos-version> <source-sha> \
+  "$HOME/dev/build/openchamber/<vos-version>/signed-desktop" --paired
+```
+
+Windows packaging keeps its own signing configuration.
+ Use **Check for
 Updates** in the desktop menu to visit the ViviChamber releases.
 
 **Create Extension** in the File menu shows how to start `/new-extension`.

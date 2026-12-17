@@ -9,6 +9,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -36,6 +37,8 @@ jobs:
           tag="vivichamber-v$version"
           draft="$(gh release view "$tag" --json isDraft,targetCommitish --jq '[.isDraft,.targetCommitish]|@tsv')"
           [[ "$draft" == $'true\t'"$GITHUB_SHA" ]]
+          desktop_ref="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
+          [[ -z "$desktop_ref" || "$desktop_ref" == "$GITHUB_SHA" ]]
           gh release download "$tag" --dir installers
           bash packages/electron/scripts/publish-vivichamber.sh "$version" installers verify
       - name: Verify reimbursement workflow
