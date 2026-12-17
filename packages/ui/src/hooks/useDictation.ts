@@ -26,7 +26,7 @@ export interface UseDictationResult {
     error: string | null;
     errorReason: string | null;
     startDictation: () => Promise<void>;
-    confirmDictation: () => Promise<string | null>;
+    confirmDictation: (onAccepted?: () => void) => Promise<string | null>;
     cancelDictation: () => Promise<void>;
     retryFailedDictation: () => Promise<string | null>;
     acceptPartialTranscript: () => string | null;
@@ -314,7 +314,7 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         }
     }, [audio, clearError, clearStreamingState, stopDurationTracking]);
 
-    const confirmDictation = useCallback(async (): Promise<string | null> => {
+    const confirmDictation = useCallback(async (onAccepted?: () => void): Promise<string | null> => {
         const gate = actionGateRef.current;
         if (gate.confirming) {
             return null;
@@ -328,6 +328,7 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         stopDurationTracking();
 
         try {
+            onAccepted?.();
             await audio.stop();
             setStatus('uploading');
             statusRef.current = 'uploading';
