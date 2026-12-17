@@ -316,7 +316,9 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
     }
     void update.checkForUpdates();
   };
-  const updateChannelControl = updateChannel && (
+  const updateChannelControl = isDesktopApp ? (
+    <span className="typography-ui-label text-muted-foreground">GitHub · ictrektech/openchamber</span>
+  ) : updateChannel && (
     <SettingsChipGroup
       value={updateChannel}
       onChange={(channel) => void chooseUpdateChannel(channel)}
@@ -786,7 +788,7 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
           )}
           <SettingsFieldRow
             label={t('settings.openchamber.about.field.updateChannel')}
-            info={updateChannelControl ? t('settings.openchamber.about.field.updateChannelHint') : undefined}
+            info={!isDesktopApp && updateChannelControl ? t('settings.openchamber.about.field.updateChannelHint') : undefined}
             {...valueRow}
           >
             {updateChannelControl}

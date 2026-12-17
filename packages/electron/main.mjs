@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { ViviUpdater } from './vivi-updater.mjs';
 import updaterPkg from 'electron-updater';
 import { createDesktopIdleUpdate } from './idle-update-window.mjs';
 import { createKeepAwake, watchLocalWork } from './keep-awake.mjs';
@@ -2101,12 +2102,7 @@ const applyDesktopQuakeModeShortcut = () => {
   }
 };
 
-const VIVICHAMBER_RELEASES_URL = 'https://github.com/ictrektech/openchamber/releases?q=vivichamber';
 const dispatchCheckForUpdates = () => {
-  if (app.isPackaged && !UPDATER_E2E_BUILD) {
-    void shell.openExternal(VIVICHAMBER_RELEASES_URL);
-    return;
-  }
   emitToAllWindows('openchamber:check-for-updates');
 };
 
@@ -2965,7 +2961,7 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
 const UPDATER_E2E_BUILD = typeof __OPENCHAMBER_UPDATER_E2E_BUILD__ !== 'undefined'
   && __OPENCHAMBER_UPDATER_E2E_BUILD__ === true;
 
-const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().desktopUpdateChannel, APP_VERSION);
+const readUpdateChannel = () => !UPDATER_E2E_BUILD ? 'stable' : normalizeUpdateChannel(readSettingsRoot().desktopUpdateChannel, APP_VERSION);
 const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
 const maybeDownloadUpdateInBackground = () => {
   void startBackgroundDesktopUpdateDownload({
@@ -2974,6 +2970,16 @@ const maybeDownloadUpdateInBackground = () => {
 };
 
 const applyUpdaterChannel = (channel, source = pickUpdaterSource({ mirrorFailedAt: state.updaterMirrorFailedAt })) => {
+  if (!UPDATER_E2E_BUILD) {
+    if (!state.updaterChannel) {
+      autoUpdater.setFeedURL({ provider: 'custom', updateProvider: ViviUpdater });
+      autoUpdater.allowDowngrade = false;
+      autoUpdater.disableDifferentialDownload = true;
+      state.updaterChannel = 'stable';
+      state.updaterSource = 'github';
+    }
+    return;
+  }
   if (state.updaterChannel === channel && state.updaterSource === source) return;
   if (state.updaterChannel !== null && state.updaterChannel !== channel) {
     state.pendingUpdate = null;
@@ -3001,11 +3007,11 @@ const applyUpdaterChannel = (channel, source = pickUpdaterSource({ mirrorFailedA
 };
 
 const setupAutoUpdater = () => {
-  if (!app.isPackaged || !UPDATER_E2E_BUILD) return;
+  if (!app.isPackaged) return;
   enableMacosDirectContentsUpdates({ app, systemPreferences });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowPrerelease = !UPDATER_E2E_BUILD;
   autoUpdater.fullChangelog = true;
   autoUpdater.disableWebInstaller = false;
   autoUpdater.logger = log;
@@ -4232,14 +4238,11 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     case 'desktop_set_auto_update':
       return handleDesktopUpdatePreferenceCommand({
         command, args, readUpdateChannel, isUpdateChannel, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
-        isSupported: () => UPDATER_E2E_BUILD && isAutoUpdateSupported({ app, isLinuxPackageInstall }),
+        isSupported: () => isAutoUpdateSupported({ app, isLinuxPackageInstall }),
         mutateSettingsRoot, onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
       });
 
     case 'desktop_check_for_updates': {
-      if (app.isPackaged && !UPDATER_E2E_BUILD) {
-        return { available: false, downloaded: false, currentVersion: APP_VERSION, version: null, body: null, date: null };
-      }
       assertUpdaterCapability({ packaged: app.isPackaged });
       if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) {
         await state.updateCheck.catch(() => null);
@@ -4252,7 +4255,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         autoUpdater,
         currentVersion,
         pendingUpdate: state.pendingUpdate,
-        missingFeedIsError: state.updaterSource === 'mirror',
+        missingFeedIsError: !UPDATER_E2E_BUILD || state.updaterSource === 'mirror',
       });
       const check = (async () => {
         try {
@@ -4295,7 +4298,6 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     }
 
     case 'desktop_download_and_install_update':
-      if (app.isPackaged && !UPDATER_E2E_BUILD) throw new Error('Download ViviChamber updates from GitHub Releases.');
       return downloadDesktopUpdateWithProgress({
         app, autoUpdater, state, assertUpdaterCapability, setTaskbarProgress, emitToAllWindows, mapUpdaterProgressEvent,
       });

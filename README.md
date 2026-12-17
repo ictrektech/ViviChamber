@@ -226,3 +226,8 @@ The fork’s macOS and Windows build adds **File → VOS Hosts** for opening VOS
 workspaces under the selected host and account. For connection setup,
 certificate fingerprints, and installer builds, see the
 [ViviChamber desktop guide](packages/electron/README.md#vivichamber).
+
+Use [ViviChamber releases](https://github.com/ictrektech/openchamber/releases/latest)
+for the first installation. **Settings → About → Check for updates** checks
+that same release channel. The automatic update switch enables background
+downloads and installation on quit. The VOS package remains managed by VOS.

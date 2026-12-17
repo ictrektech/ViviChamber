@@ -209,6 +209,26 @@ def local_release(options):
             artifacts = [artifact for job in jobs for artifact in job.result()]
         for name in (f"ViviChamber-{options.version}-win-x64.exe", "signing-win-x64.txt"):
             artifacts.append(Path(shutil.copy2(input_dir / "desktop-win-x64" / name, dest)))
+        if options.paired:
+            files = {}
+            for artifact in artifacts:
+                if artifact.suffix not in (".zip", ".exe"):
+                    continue
+                digest = hashlib.sha512()
+                with artifact.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                files[artifact.name] = {"size": artifact.stat().st_size,
+                                        "sha512": base64.b64encode(digest.digest()).decode()}
+            payload = json.dumps({"version": options.version, "files": files}, sort_keys=True)
+            source = tmp / "update.json"
+            source.write_text(payload)
+            signing_key = Path.home() / ".config/vivichamber/update.pem"
+            signature = run("Sign update manifest", "openssl", "pkeyutl", "-sign", "-rawin",
+                            "-inkey", str(signing_key), "-in", str(source))
+            manifest = dest / "vivichamber-update.json"
+            manifest.write_text(json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}))
+            artifacts.append(manifest)
     checksums = dest / "SHA256SUMS.txt"
     with checksums.open("w", encoding="utf-8") as stream:
         for file in artifacts:
@@ -220,7 +240,7 @@ def local_release(options):
     if options.paired:
         tag = "v" + options.version
         gh("release", "create", tag, "-R", REPO, "--draft", "--target", options.commit,
-           "--title", tag + " · OpenChamber & ViviChamber",
+           "--title", tag,
            "--notes", "macOS apps and disk images signed and notarized locally. Windows x64 built in GitHub Actions.",
            *(str(file) for file in [*artifacts, checksums]))
         gh("workflow", "run", "vos-release.yml", "-R", REPO, "--ref",

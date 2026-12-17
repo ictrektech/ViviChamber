@@ -97,7 +97,7 @@ jobs:
             echo 'Initial VOS package release.' > release-notes.md
           fi
           printf '\n%s\n' 'OpenChamber for VOS (pull.tar) and ViviChamber for macOS (DMG or ZIP) and Windows x64 (EXE). See the signing reports and SHA256SUMS.txt for desktop downloads.' >> release-notes.md
-          gh release edit "$tag" --title "$tag · OpenChamber & ViviChamber" --notes-file release-notes.md
+          gh release edit "$tag" --title "$tag" --notes-file release-notes.md
       - name: Publish to the stable VOS channel
         run: |
           set -euo pipefail

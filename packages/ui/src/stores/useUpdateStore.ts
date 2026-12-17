@@ -283,19 +283,10 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
       let suggestedSec: number | null = null;
 
       if (runtime === 'desktop') {
-        const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined;
-        const [desktopResult, apiResult] = await Promise.allSettled([
-          checkForDesktopUpdates(),
-          checkForWebUpdates('desktop', appVersion),
-        ]);
-        const desktopInfo = desktopResult.status === 'fulfilled' ? desktopResult.value : null;
-        if (desktopResult.status === 'rejected') throw desktopResult.reason;
+        const desktopInfo = await checkForDesktopUpdates();
         if (!desktopInfo) {
           throw new Error(formatMessage(useI18nStore.getState().dictionary, 'updateDialog.error.restartUnavailable'));
         }
-        suggestedSec = apiResult.status === 'fulfilled'
-          ? (apiResult.value?.nextSuggestedCheckInSec ?? null)
-          : null;
         const previousVersion = get().info?.version ?? null;
         const offeredVersion = desktopInfo.version ?? null;
         const versionChanged =

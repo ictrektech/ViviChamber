@@ -1,3 +1,5 @@
+import { downloadUpdate } from './vivi-updater.mjs';
+
 const MISSING_UPDATE_FEED_RE =
   /404|ENOTFOUND|Cannot find (?:channel|latest)|latest-linux(?:-arm64)?\.yml|HttpError:\s*404|status code 404/i;
 
@@ -89,7 +91,7 @@ export const downloadPendingDesktopUpdate = async ({ autoUpdater, state }) => {
   }
   if (pendingUpdate.downloaded) return;
 
-  state.updateDownloadPromise = Promise.resolve(autoUpdater.downloadUpdate()).then((files) => {
+  state.updateDownloadPromise = downloadUpdate(autoUpdater).then((files) => {
     markDesktopUpdateDownloaded(state.pendingUpdate, {
       version: pendingUpdate.version,
       downloadedFile: files?.[0],
