@@ -839,9 +839,12 @@ uses the selected VOS account’s permissions and requires confirmation.
 Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
 `main`. The VOS release workflow builds ViviChamber from the same release
 commit, checks the installer set and publishes both products. Desktop tags
-use `vivichamber-v<version>`, where the version matches the VOS package suffix. The workflow supports optional release
-signing using its ViviChamber-specific secrets. Without those secrets, macOS
-builds are ad hoc signed and Windows builds are unsigned. Use **Check for
+use `vivichamber-v<version>`, where the version matches the VOS package suffix. macOS release builds use the Developer ID Application certificate and
+App Store Connect notarization credentials in the restricted
+`vivichamber-macos-signing` GitHub environment. GitHub Actions checks the
+application signature and notarization ticket, then notarizes and verifies
+the disk image. A manual build with no candidate version uses ad hoc signing.
+Windows builds use their own signing configuration. Use **Check for
 Updates** in the desktop menu to visit the ViviChamber releases.
 
 **Create Extension** in the File menu shows how to start `/new-extension`.

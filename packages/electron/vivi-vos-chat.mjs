@@ -64,6 +64,8 @@ export function createVosChatProxy({ request, catalog, origin, key }) {
     const headers = { 'content-type': 'application/json' };
     const version = req.headers['anthropic-version'];
     if (typeof version === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(version)) headers['anthropic-version'] = version;
+    const beta = req.headers['anthropic-beta'];
+    if (adapterId === 'messages' && typeof beta === 'string' && beta.length <= 1024) headers['anthropic-beta'] = beta;
     const controller = new AbortController();
     res.on('close', () => controller.abort());
     const upstream = await request(host, modelsApi + '/v1' + operation, {

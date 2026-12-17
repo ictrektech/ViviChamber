@@ -1,3 +1,4 @@
+import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,6 +22,7 @@ startIdleHeapTrim();
 
 const settingsRootSchema = z.looseObject({});
 const launch = readServiceLaunch(process.env);
+process.env.OPENCHAMBER_VIVI_ASR_FILE = path.join(launch.userDataDir, 'vivi-vos-asr.json');
 const log = {
   info: (...args) => console.log(...args),
   warn: (...args) => console.warn(...args),

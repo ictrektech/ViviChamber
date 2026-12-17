@@ -64,6 +64,7 @@ jobs:
   installers:
     needs: web
     name: ${{ matrix.platform }} ${{ matrix.arch }}
+    environment: vivichamber-macos-signing
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -102,7 +103,18 @@ jobs:
           web_digest: ${{ needs.web.outputs.web_digest }}
       - name: Set the desktop package version
         shell: bash
-        run: node -e 'const fs = require("node:fs"); const p = "packages/electron/package.json"; const pkg = JSON.parse(fs.readFileSync(p)); pkg.version = process.env.VIVICHAMBER_VERSION; fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");'
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const filename = 'packages/electron/package.json';
+          const pkg = JSON.parse(fs.readFileSync(filename, 'utf8'));
+          const release = process.env.VIVICHAMBER_VERSION;
+          pkg.version = release.replace(/-vos\.0([1-9])$/, '-vos.$1');
+          for (const platform of ['mac', 'win']) {
+            pkg.build[platform].artifactName = '${productName}-' + release + '-' + platform + '-${arch}.${ext}';
+          }
+          fs.writeFileSync(filename, JSON.stringify(pkg, null, 2) + '\n');
+          JS
       - name: Build desktop runtime and bundle OpenCode
         working-directory: packages/electron
         shell: bash
@@ -124,13 +136,17 @@ jobs:
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-          CSC_LINK: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_API_KEY_BASE64: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
-          APPLE_API_KEY_ID: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ inputs.release_version != '' && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
+          CSC_LINK: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY_BASE64: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_KEY_BASE64 || '' }}
+          APPLE_API_KEY_ID: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ (inputs.release_version || inputs.candidate_version) && secrets.VIVICHAMBER_APPLE_API_ISSUER || '' }}
+          REQUIRE_MAC_SIGNING: ${{ (inputs.release_version || inputs.candidate_version) != '' }}
         run: |
           set -euo pipefail
+          if [[ "$REQUIRE_MAC_SIGNING" == true ]]; then
+            : "${CSC_LINK:?Developer ID Application signing certificate is required}"
+          fi
           if [[ -z "$CSC_LINK" ]]; then
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER
             CSC_IDENTITY_AUTO_DISCOVERY=false node ./scripts/package.mjs --mac "--$TARGET_ARCH" --publish=never -c.mac.notarize=false
@@ -145,7 +161,13 @@ jobs:
             bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
             codesign --verify --deep --strict "$bundle"
             xcrun stapler validate "$bundle"
-            echo "macOS: Developer ID signed and notarized." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
+            dmg="dist/ViviChamber-$VIVICHAMBER_VERSION-mac-$TARGET_ARCH.dmg"
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/vivi-notary.json"
+            node -e 'const r = require(process.argv[1]); if (r.status !== "Accepted") process.exit(1)' "$RUNNER_TEMP/vivi-notary.json"
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+            echo "macOS: Developer ID signed and notarized. Disk image ticket verified." | tee "dist/signing-mac-$TARGET_ARCH.txt" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Package Windows
         if: runner.os == 'Windows'
