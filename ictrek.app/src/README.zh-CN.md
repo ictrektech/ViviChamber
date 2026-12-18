@@ -2,7 +2,7 @@
 
 在 VOS 应用抽屉点击「openchamber」进入工作区。打开工作区的「设置」，在「OpenChamber」分组打开「IM 机器人」，在「VOS」分组打开「使用与 API」「API 操作」或「诊断与修复」。应用使用当前 VOS 账户，各页面使用原有 API。可在对话的模型菜单选择 V-Scheduler 模型，也可在供应商设置里按预设添加第三方供应商及其凭据。
 
-桌面版 ViviChamber 在「设置 → 关于」检查 GitHub 正式版，开启「自动更新」后将在后台下载并在退出时安装。旧版若只打开网页，请先从 [GitHub](https://github.com/ictrektech/openchamber/releases/latest) 手动安装一次。直连失败时通过 ghfast.top 重试公开下载，签名或文件校验失败时停止安装。VOS 版仍从应用商店更新，API 不变。
+桌面版 ViviChamber 在「设置 → 关于」检查 GitHub 正式版，开启「自动更新」后将在后台下载并在退出时安装。从原仓库安装的桌面版，请先从 [GitHub](https://github.com/ictrektech/ViviChamber/releases/latest) 手动安装一次。直连失败时通过 ghfast.top 重试公开下载，签名或文件校验失败时停止安装。VOS 版仍从应用商店更新，API 不变。
 
 工作区和会话数据保存在应用安装时选定的存储位置。通过项目页面管理项目，通过工作区文件浏览器清理文件。
 

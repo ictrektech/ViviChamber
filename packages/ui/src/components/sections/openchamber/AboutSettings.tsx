@@ -317,7 +317,7 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
     void update.checkForUpdates();
   };
   const updateChannelControl = isDesktopApp ? (
-    <span className="typography-ui-label text-muted-foreground">GitHub · ictrektech/openchamber</span>
+    <span className="typography-ui-label text-muted-foreground">GitHub · ictrektech/ViviChamber</span>
   ) : updateChannel && (
     <SettingsChipGroup
       value={updateChannel}

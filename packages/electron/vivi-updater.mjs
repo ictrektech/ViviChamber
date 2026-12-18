@@ -3,7 +3,7 @@ import { verify } from 'node:crypto';
 const publicKey = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAzbjb4djqfi1BiZbrnMWKmm7ct/irLqHhZ01vKTXa6YA=
 -----END PUBLIC KEY-----`;
-const releases = 'https://github.com/ictrektech/openchamber/releases/';
+const releases = 'https://github.com/ictrektech/ViviChamber/releases/';
 const routes = ['', 'https://gh-proxy.com/', 'https://ghfast.top/'];
 const providers = new WeakMap();
 

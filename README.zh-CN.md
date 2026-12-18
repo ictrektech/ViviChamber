@@ -1,9 +1,11 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/openchamber-logo-dark.svg"><img src="docs/references/badges/openchamber-logo-light.svg" width="32" height="32" align="absmiddle" /></picture> OpenChamber
 
+[ViviChamber 桌面版与 OpenChamber VOS 版](https://github.com/ictrektech/ViviChamber/releases/latest) 在这里统一发布。旧仓库的桌面用户请手动下载安装一次，之后可在「设置 → 关于」检查更新。[上游同步说明](UPSTREAM.md)
+
 [English](README.md) | 简体中文
 
 [![GitHub stars](https://img.shields.io/github/stars/openchamber/openchamber?style=flat&labelColor=100F0F&color=66800B)](https://github.com/openchamber/openchamber/stargazers)
-[![GitHub release](https://img.shields.io/github/v/release/openchamber/openchamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/openchamber/openchamber/releases/latest)
+[![GitHub release](https://img.shields.io/github/v/release/ictrektech/ViviChamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/ictrektech/ViviChamber/releases/latest)
 [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/ZYRSdnwwKA)
 [![Support the project](https://img.shields.io/badge/Support-Project-black?style=flat&labelColor=100F0F&color=EC8B49&logo=patreon&logoColor=FFFCF0)](https://www.patreon.com/openchamber)
 
@@ -82,7 +84,7 @@
 
 ### macOS、Windows 和 Linux 桌面版
 
-从 [GitHub Releases](https://github.com/openchamber/openchamber/releases/latest) 下载最新版本。桌面版内置了与之匹配的 OpenCode CLI，无需另行安装 OpenCode。
+从 [GitHub Releases](https://github.com/ictrektech/ViviChamber/releases/latest) 下载最新版本。桌面版内置了与之匹配的 OpenCode CLI，无需另行安装 OpenCode。
 
 也可以从包管理器安装：
 

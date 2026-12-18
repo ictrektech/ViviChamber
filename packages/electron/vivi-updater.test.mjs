@@ -14,7 +14,7 @@ test('verify each native installer and reject tampering', () => {
   for (const [os, arch, suffix] of [['darwin', 'x64', 'mac-x64.zip'], ['darwin', 'arm64', 'mac-arm64.zip'], ['win32', 'x64', 'win-x64.exe']]) {
     const info = readUpdate(envelope, os, arch, publicKey);
     assert.equal(info.version, '2.10.2-vos.2');
-    assert.equal(info.files[0].url, 'https://github.com/ictrektech/openchamber/releases/download/v2.10.2-vos.02/ViviChamber-2.10.2-vos.02-' + suffix);
+    assert.equal(info.files[0].url, 'https://github.com/ictrektech/ViviChamber/releases/download/v2.10.2-vos.02/ViviChamber-2.10.2-vos.02-' + suffix);
   }
   assert.throws(() => readUpdate({ ...envelope, payload: payload + ' ' }, 'darwin', 'x64', publicKey), /signature/);
 });
@@ -30,7 +30,7 @@ test('retry public metadata through both mirrors without credentials', async () 
     if (calls.length < 3) throw new Error('fetch failed');
     return Response.json(envelope);
   }, (data) => readUpdate(data, 'darwin', 'arm64', publicKey));
-  assert.equal(calls[0], 'https://github.com/ictrektech/openchamber/releases/latest/download/vivichamber-update.json');
+  assert.equal(calls[0], 'https://github.com/ictrektech/ViviChamber/releases/latest/download/vivichamber-update.json');
   assert.equal(calls[1], 'https://gh-proxy.com/' + calls[0]);
   assert.equal(calls[2], 'https://ghfast.top/' + calls[0]);
 });

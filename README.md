@@ -1,9 +1,11 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/openchamber-logo-dark.svg"><img src="docs/references/badges/openchamber-logo-light.svg" width="32" height="32" align="absmiddle" /></picture> OpenChamber
 
+[ViviChamber desktop and OpenChamber for VOS](https://github.com/ictrektech/ViviChamber/releases/latest) ship together. If you installed from the old repository, install once manually, then check for updates in Settings → About. [Upstream sync](UPSTREAM.md)
+
 English | [简体中文](README.zh-CN.md)
 
 [![GitHub stars](https://img.shields.io/github/stars/openchamber/openchamber?style=flat&labelColor=100F0F&color=66800B)](https://github.com/openchamber/openchamber/stargazers)
-[![GitHub release](https://img.shields.io/github/v/release/openchamber/openchamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/openchamber/openchamber/releases/latest)
+[![GitHub release](https://img.shields.io/github/v/release/ictrektech/ViviChamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/ictrektech/ViviChamber/releases/latest)
 [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/ZYRSdnwwKA)
 [![Support the project](https://img.shields.io/badge/Support-Project-black?style=flat&labelColor=100F0F&color=EC8B49&logo=patreon&logoColor=FFFCF0)](https://www.patreon.com/openchamber)
 
@@ -82,7 +84,7 @@ Run a prompt once, daily, weekly, or on a cron schedule. Scheduled tasks can use
 
 ### Desktop for macOS, Windows, and Linux
 
-Download the latest release from [GitHub Releases](https://github.com/openchamber/openchamber/releases/latest). Desktop bundles the matching OpenCode CLI, so no separate OpenCode installation is required.
+Download the latest release from [GitHub Releases](https://github.com/ictrektech/ViviChamber/releases/latest). Desktop bundles the matching OpenCode CLI, so no separate OpenCode installation is required.
 
 Or install it from a package manager:
 
@@ -231,7 +233,7 @@ For connection setup,
 certificate fingerprints, and installer builds, see the
 [ViviChamber desktop guide](packages/electron/README.md#vivichamber).
 
-Use [ViviChamber releases](https://github.com/ictrektech/openchamber/releases/latest)
+Use [ViviChamber releases](https://github.com/ictrektech/ViviChamber/releases/latest)
 for the first installation. **Settings → About → Check for updates** checks
 that same release channel. The automatic update switch enables background
 downloads and installation on quit. The VOS package remains managed by VOS.

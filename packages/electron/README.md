@@ -924,7 +924,7 @@ README differences from the tag. Never move the release tag to retry a build.
 
 Windows packaging keeps its own signing configuration.
 Open **Settings → About → Check for updates** to check the latest official
-GitHub release of `ictrektech/openchamber`. **Automatic updates** downloads
+GitHub release of `ictrektech/ViviChamber`. **Automatic updates** downloads
 applicable updates in the background for installation on quit. On macOS, first
 move the app to Applications. For older builds with a web-only update link,
 install the new version manually once. If GitHub is unreachable, the app retries

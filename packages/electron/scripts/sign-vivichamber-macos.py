@@ -19,7 +19,7 @@ import tempfile
 from threading import Lock
 import time
 
-REPO = "ictrektech/openchamber"
+REPO = "ictrektech/ViviChamber"
 DISK_IMAGE_LOCK = Lock()
 MACHS = {bytes.fromhex(value) for value in (
     "feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca",

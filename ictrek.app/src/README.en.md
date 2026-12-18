@@ -2,7 +2,7 @@
 
 Select **openchamber** in the VOS App Drawer to open the workspace. In **Settings**, the **OpenChamber** group contains **IM bot**. The **VOS** group contains **User and API guide**, **API operations**, and **Diagnostics and repair**. OpenChamber uses your current VOS account and the existing API routes. Select a V-Scheduler model from the chat model menu or open the provider settings to connect a third-party provider with its own credentials and a supported preset.
 
-In ViviChamber, open **Settings → About** to check for stable GitHub releases. Enable **Automatic updates** to download in the background and install on quit. If your old build opens a web page, install once from [GitHub](https://github.com/ictrektech/openchamber/releases/latest). When a direct connection fails, public downloads retry via ghfast.top. An invalid signature or checksum stops installation. VOS updates remain in the App Store. The VOS API is unchanged.
+In ViviChamber, open **Settings → About** to check for stable GitHub releases. Enable **Automatic updates** to download in the background and install on quit. If you installed from the previous repository, install once from [GitHub](https://github.com/ictrektech/ViviChamber/releases/latest). When a direct connection fails, public downloads retry via ghfast.top. An invalid signature or checksum stops installation. VOS updates remain in the App Store. The VOS API is unchanged.
 
 Your workspace and conversation data live in the app storage selected at installation. Projects can be managed in OpenChamber's project view, and files can be removed from the workspace file browser.
 
