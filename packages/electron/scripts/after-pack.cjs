@@ -19,7 +19,13 @@ module.exports = async (context) => {
     const binaries = fs.readdirSync(dest,{recursive:true}).filter(file=>/\.(node|dll|dylib)$/.test(file));
     if (!binaries.some(f=>f.endsWith('.node')) || !binaries.some(f=>/\.(dll|dylib)$/.test(f))) throw new Error('Missing Computer Use native runtime');
     for (const file of binaries) {
-      if (readBinaryArchitecture(path.join(dest,file),context.electronPlatformName) !== Arch[context.arch]) throw new Error('Wrong Computer Use binary: '+file);
+      const binary = path.join(dest,file);
+      if (context.electronPlatformName === 'darwin') {
+        // The driver ships universal Mach-O binaries alongside a single-architecture N-API runtime.
+        execFileSync('lipo', [binary, '-verify_arch', context.arch === Arch.arm64 ? 'arm64' : 'x86_64']);
+      } else if (readBinaryArchitecture(binary,'win32') !== Arch[context.arch]) {
+        throw new Error('Wrong Computer Use binary: '+file);
+      }
     }
     if (process.platform === context.electronPlatformName && process.arch === Arch[context.arch]) {
       execFileSync(process.execPath, ['--input-type=module', '-e',
