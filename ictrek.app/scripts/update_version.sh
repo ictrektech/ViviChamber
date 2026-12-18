@@ -27,19 +27,22 @@ fi
 # Compare with the last shipped tree. The Electron package manifest is a
 # dependency input in Dockerfile, even though the desktop shell is not.
 image_version="$version"
-previous="vos-openchamber-v$current"
+# A failed preparation tag may be newer than the last published version.
+released="$(gh release view --json tagName --jq .tagName)"
+[[ "$released" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-vos\.[0-9]+$ ]]
+previous="vos-openchamber-${released}"
 # A reviewed desktop-only change may also touch desktop-gated UI and the
 # managed local OpenCode plugin loader. Never reuse across service inputs.
-exclude=(':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' ':!ictrek.app/scripts/update_version.sh')
+exclude=(':!ictrek.app/VERSION' ':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' ':!ictrek.app/scripts/update_version.sh')
 if [[ "${1:-}" == --desktop-only ]]; then
   exclude+=(':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
 fi
-if [[ "$current" == "$upstream"-vos.* ]] && git rev-parse --verify --quiet "$previous^{commit}" >/dev/null &&
+if [[ "$released" == "v$upstream"-vos.* ]] && git rev-parse --verify --quiet "$previous^{commit}" >/dev/null &&
    git diff --quiet "$previous" HEAD -- . "${exclude[@]}" &&
    git diff --quiet "$previous" HEAD -- packages/electron/package.json; then
-  published="$(gh release view "v$current" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')"
+  published="$(gh release view "$released" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')"
   if [[ "$published" == true ]]; then
-    image_version="$current"
+    image_version="${released#v}"
     if git cat-file -e "$previous:ictrek.app/IMAGE_VERSION" 2>/dev/null; then
       image_version="$(git show "$previous:ictrek.app/IMAGE_VERSION")"
     fi

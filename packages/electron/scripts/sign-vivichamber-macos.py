@@ -26,6 +26,8 @@ MACHS = {bytes.fromhex(value) for value in (
 def run(label, *command, data=None, env=None):
     result = subprocess.run(command, input=data, capture_output=True, env=env, check=False)
     if result.returncode:
+        if command[0] == "codesign":
+            print(result.stderr.decode(errors="replace")[-1200:], flush=True)
         raise RuntimeError(f"{label} failed (exit {result.returncode})")
     return result.stdout
 
@@ -65,6 +67,8 @@ def signing_identity(export, temp):
     previous = run("Read keychains", "security", "list-keychains", "-d", "user").decode().splitlines()
     run("Create temporary signing keychain", "security", "create-keychain", "-p", keychain_password, str(keychain))
     try:
+        run("Select temporary signing keychain", "security", "list-keychains", "-d", "user", "-s",
+            str(keychain), *(line.strip().strip('"') for line in previous))
         run("Unlock temporary signing keychain", "security", "unlock-keychain", "-p", keychain_password, str(keychain))
         run("Keep keychain available during notarization", "security", "set-keychain-settings", "-lut", "7200", str(keychain))
         run("Import Developer ID identity", "security", "import", str(rewrapped), "-k", str(keychain),
@@ -75,7 +79,16 @@ def signing_identity(export, temp):
                          "-v", "-p", "codesigning", str(keychain)).decode()
         if identity not in identities:
             raise RuntimeError("The imported Developer ID signing identity is unavailable")
-        yield identity, keychain
+        leaf = next(line.split()[1] for line in identities.splitlines() if identity in line)
+        run("Unlock imported identity", "security", "unlock-keychain", "-p", keychain_password, str(keychain))
+        probe = temp / "probe"
+        shutil.copyfile("/usr/bin/true", probe)
+        probe.chmod(0o700)
+        run("Check signing identity", "codesign", "--force", "--timestamp", "--options", "runtime",
+            "--keychain", str(keychain), "--sign", leaf, str(probe))
+        run("Verify signing identity", "codesign", "--verify", "--strict", str(probe))
+        print("Vivibit signing identity verified", flush=True)
+        yield leaf, keychain
     finally:
         run("Remove signing keychain", "security", "delete-keychain", str(keychain))
         run("Restore keychains", "security", "list-keychains", "-d", "user", "-s",
@@ -105,8 +118,15 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
 
     def sign(path, permissions=False):
         flags = ["--entitlements", str(entitlements)] if permissions else []
-        run("Sign " + path.name, "codesign", "--force", "--sign", identity, *keychain_flags,
-            "--options", "runtime", "--timestamp", *flags, str(path))
+        for attempt in range(3):
+            try:
+                run("Sign " + path.name, "codesign", "--force", "--sign", identity, *keychain_flags,
+                    "--options", "runtime", "--timestamp", *flags, str(path))
+                return
+            except RuntimeError:
+                if attempt == 2:
+                    raise
+                time.sleep(5)
 
     files = [p for p in app.rglob("*") if not p.is_symlink()]
     bundles = sorted(
@@ -184,6 +204,10 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
 
 def release():
     version, config, update = release_inputs()
+    if os.environ.get("VERIFY_ONLY") == "1":
+        with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+            with signing_identity(config["certificates"]["developerIdApplication"], Path(tmp)):
+                return
     dest = Path("signed").resolve()
     dest.mkdir(mode=0o700)
     developer_id = config["certificates"]["developerIdApplication"]
