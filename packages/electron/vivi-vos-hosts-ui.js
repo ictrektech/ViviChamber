@@ -1,3 +1,4 @@
+document.documentElement.dataset.theme = window.viviVos.dark ? 'dark' : 'light';
 const chinese = window.viviVos.chinese;
 document.documentElement.lang = chinese ? 'zh-CN' : 'en';
 const t = (en, zh) => chinese ? zh : en;

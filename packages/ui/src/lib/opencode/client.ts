@@ -18,7 +18,7 @@ import type {
 } from "@opencode/client"
 import { z } from "zod"
 import type { FilesAPI } from "../api/types"
-import { getDesktopHomeDirectory } from "../desktop"
+import { getDesktopHomeDirectory, canUseElectronDesktopIPC, invokeDesktop, isDesktopLocalOriginActive } from "../desktop"
 import { isAmbiguousTransportFailure, isDefiniteTransportFailure, markAmbiguousTransportFailure, markDefiniteTransportFailure, markUndeliveredTransportFailure } from "@/lib/relay/transport-error"
 import { FilesystemError, parseFilesystemErrorReason } from "@/lib/api/files-errors"
 import type { ContextPartMetadata } from "@/lib/messages/contextParts"
@@ -1260,6 +1260,9 @@ class OpencodeService {
     const prompt = async (skills: readonly SkillAttachmentRef[]) => {
       assertCanSend()
       await params.beforeSend?.()
+      if (canUseElectronDesktopIPC() && isDesktopLocalOriginActive()) {
+        await invokeDesktop("desktop_computer_use", { action: "prompt", sessionID: params.id, messageID: messageId }).catch(() => {})
+      }
       return resendWhileUndelivered(params.id, () => call("session.prompt", () =>
         this.clientFor(params.directory).session.prompt({
           sessionID: params.id,

@@ -23,6 +23,7 @@ startIdleHeapTrim();
 const settingsRootSchema = z.looseObject({});
 const launch = readServiceLaunch(process.env);
 process.env.OPENCHAMBER_VIVI_ASR_FILE = path.join(launch.userDataDir, 'vivi-vos-asr.json');
+process.env.OPENCHAMBER_VIVI_CUA_PLUGIN = path.join(launch.userDataDir, 'vivi-agent', 'vivi-computer-use');
 const log = {
   info: (...args) => console.log(...args),
   warn: (...args) => console.warn(...args),

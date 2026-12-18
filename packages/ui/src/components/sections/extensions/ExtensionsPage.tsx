@@ -50,7 +50,7 @@ import { getRuntimeUrlResolver } from '@/lib/runtime-url';
 import { cn } from '@/lib/utils';
 import { isMobileSurfaceRuntime } from '@/lib/runtimeSurface';
 import { openExternalUrl } from '@/lib/url';
-import { canRequestNativeDirectoryAccess, pathForDroppedFile, requestDirectoryAccess, requestFileAccess } from '@/lib/desktop';
+import { isDesktopLocalOriginActive, canRequestNativeDirectoryAccess, pathForDroppedFile, requestDirectoryAccess, requestFileAccess } from '@/lib/desktop';
 import type { PublicSocketBinding } from '@openchamber/sdk';
 
 
@@ -1124,6 +1124,14 @@ export const ExtensionsPage: React.FC = () => {
         namedBySidebar
         headerEnd={unsupported ? null : (
           <div className="flex items-center gap-2">
+            {!enterpriseMode && isDesktopLocalOriginActive() && (
+              <Button variant="outline" size="sm" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText('/new-extension ');
+                  toast.success(t('settings.cua.copied'));
+                } catch { toast.error(t('settings.cua.copyError')); }
+              }}>{t('settings.cua.create')}</Button>
+            )}
             {enterpriseMode ? null : (
               <Button
                 type="button"

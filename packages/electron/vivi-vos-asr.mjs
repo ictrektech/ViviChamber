@@ -1,3 +1,4 @@
+import {listenBridge} from './vivi-ports.mjs';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createVosChatProxy, hostLabel } from './vivi-vos-chat.mjs';
@@ -20,7 +21,7 @@ async function audioForm(req) {
   return new Response(Buffer.concat(chunks), { headers: { 'content-type': contentType } }).formData();
 }
 
-export async function startVosAsrBridge({ hosts, request }) {
+export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
   const key = randomBytes(32).toString('hex');
   const catalogs = new Map();
   const readCatalog = async (host) => {
@@ -95,10 +96,6 @@ export async function startVosAsrBridge({ hosts, request }) {
       if (!res.headersSent && !res.destroyed) reply(502, { error: String(error.message || 'Could not connect to V-Scheduler.') });
     }
   });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  server.unref();
+  await listenBridge(server,reservedPorts);
   return { origin: origin(), key, close: () => server.close() };
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startAgentSkills } from './vivi-vos-skills.mjs';
 
 test('local skills stay available without VOS and host access is isolated and revocable',async t=>{
@@ -14,7 +14,7 @@ test('local skills stay available without VOS and host access is isolated and re
   const repairs=[];
   let confirm=false;
   const bridge=await startAgentSkills({
-    computerUse:{request:async input=>({status:200,tool:input.tool})},
+    computerUse:{request:async (input,source)=>({status:200,tool:input.tool,source})},
     root,hosts:async()=>hosts,approve:async()=>approved,
     ssh:{request:async(host,command,confirm)=>await confirm()?{status:200,output:host.id+' '+command}:{status:403}},
     approveSsh:async()=>approved,
@@ -38,6 +38,14 @@ test('local skills stay available without VOS and host access is isolated and re
   assert.equal((await fetch(url,{method:'POST',body})).status,403);
   assert.equal((await fetch(url,{method:'POST',headers:{authorization,origin:'https://example.test'},body})).status,403);
   assert.deepEqual(await (await fetch(url,{method:'POST',headers:{authorization},body})).json(),{tool:'list_windows'});
+  const plugin=(await import(pathToFileURL(join(bridge.pluginDir,'index.js')).href)).default;
+  let prompt, tool;
+  await plugin.setup({session:{hook:(name,fn)=>{prompt=fn;}},tool:{transform:fn=>fn({add:t=>{tool=t;}})}});
+  const local={sessionID:'local',messageID:'123'};
+  prompt(local);
+  const reply=await tool.execute({tool:'list_windows',sessionID:'fake'}, {sessionID:'local'});
+  assert.deepEqual(JSON.parse(reply.content).source,local);
+  assert.equal((await fetch(url.replace('computer-use','desktop-tool'),{method:'POST',headers:{authorization},body})).status,403);
   const guide=await readFile(join(bridge.dir,'reimbursement','SKILL.md'),'utf8');
   assert.match(guide,/openpyxl/);
   assert.doesNotMatch(guide,/\/usr\/local\/lib\/openchamber|invokes\s+V-Lens/);

@@ -1,3 +1,5 @@
+import { observeDesktopControl } from '@/sync/desktop-control';
+import { canUseElectronDesktopIPC, invokeDesktop, isDesktopLocalOriginActive } from '@/lib/desktop';
 import type { useI18n } from '@/lib/i18n';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerRuntime } from './useComposerRuntime';
@@ -132,6 +134,17 @@ export function useComposerControls({
     const permissionModesLock = usePermissionModesLock(effectiveDirectory);
 
     const shownPermissionMode = permissionModesLock ? 'ask' : displayedPermissionMode(permissionMode, safetyNetAvailable, allowedPermissionModes);
+
+    React.useLayoutEffect(() => {
+        if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) return;
+        const sync = (mode: string) => {
+            void invokeDesktop('desktop_computer_use', {action:'policy', sessionID:permissionScopeSessionId, mode}).catch(() => {});
+        };
+        sync(shownPermissionMode);
+        const unsubscribe = shownPermissionMode === 'auto' && permissionScopeSessionId
+            ? observeDesktopControl(permissionScopeSessionId) : undefined;
+        return () => { unsubscribe?.(); sync('ask'); };
+    }, [permissionScopeSessionId, shownPermissionMode]);
 
     const isPermissionAutoAcceptInteractive = Boolean(permissionScopeSessionId || newSessionDraftOpen);
 

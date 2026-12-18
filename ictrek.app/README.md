@@ -29,3 +29,5 @@ Offline startup requires cached images for the selected platform and the origina
 On ARM, Docker allows 20 seconds per gateway health check. After three consecutive failures, check host memory pressure and the container logs before restarting the app.
 
 On ARM64 VOS hosts the bundled OpenCode server has up to three minutes to start under storage pressure. If the workspace opens before the provider list is ready, wait for startup and retry. Other platforms retain their existing timeout.
+
+Use `ictrek.app/scripts/update_version.sh --desktop-only` after reviewing desktop-gated UI and local plugin loader changes. Verify both previously published image tags first. Any change to VOS behavior requires a normal image build.

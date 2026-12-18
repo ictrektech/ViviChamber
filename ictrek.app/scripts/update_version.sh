@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-if [[ $# -gt 1 || ( $# == 1 && $1 != --dry-run && $1 != --image-version ) ]]; then
-  echo "Usage: $0 [--dry-run|--image-version]" >&2
+if [[ $# -gt 1 || ( $# == 1 && $1 != --dry-run && $1 != --image-version && $1 != --desktop-only ) ]]; then
+  echo "Usage: $0 [--dry-run|--image-version|--desktop-only]" >&2
   exit 2
 fi
 current="$(cat ictrek.app/VERSION 2>/dev/null || true)"
@@ -28,8 +28,14 @@ fi
 # dependency input in Dockerfile, even though the desktop shell is not.
 image_version="$version"
 previous="vos-openchamber-v$current"
+# A reviewed desktop-only change may also touch desktop-gated UI and the
+# managed local OpenCode plugin loader. Never reuse across service inputs.
+exclude=(':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' ':!ictrek.app/scripts/update_version.sh')
+if [[ "${1:-}" == --desktop-only ]]; then
+  exclude+=(':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
+fi
 if [[ "$current" == "$upstream"-vos.* ]] && git rev-parse --verify --quiet "$previous^{commit}" >/dev/null &&
-   git diff --quiet "$previous" HEAD -- . ':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' &&
+   git diff --quiet "$previous" HEAD -- . "${exclude[@]}" &&
    git diff --quiet "$previous" HEAD -- packages/electron/package.json; then
   published="$(gh release view "v$current" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')"
   if [[ "$published" == true ]]; then
@@ -38,6 +44,10 @@ if [[ "$current" == "$upstream"-vos.* ]] && git rev-parse --verify --quiet "$pre
       image_version="$(git show "$previous:ictrek.app/IMAGE_VERSION")"
     fi
   fi
+fi
+if [[ "${1:-}" == --desktop-only && "$image_version" == "$version" ]]; then
+  echo "Could not verify a reusable released image" >&2
+  exit 1
 fi
 if [[ "${1:-}" == --image-version ]]; then
   printf '%s\n' "$image_version"

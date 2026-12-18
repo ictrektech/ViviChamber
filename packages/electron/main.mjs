@@ -115,8 +115,8 @@ import { requestRemoteHostUpdate } from './remote-host-update.mjs';
 import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
-import { showComputerUse, computerUse } from './vivi-cua-desktop.mjs';
-import { configureVosAsr, desktopVosSettings, showVosHosts } from './vivi-vos-hosts.mjs';
+import { chatPolicy, computerUseSettings, computerUse } from './vivi-cua-desktop.mjs';
+import { configureVosAsr, desktopVosSettings } from './vivi-vos-hosts.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
@@ -1352,7 +1352,7 @@ const spawnLocalServer = async () => {
     attachedToRunningService = true;
     applyApplicationMenu();
   }
-  await configureVosAsr({computerUse, askpass: dir => sshManager.writeAskpassFiles(dir), blocked: remoteHosts.isBlocked}).catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
+  await configureVosAsr({reservedPorts:[DEFAULT_DESKTOP_PORT,config.storedPort], computerUse, askpass: dir => sshManager.writeAskpassFiles(dir), blocked: remoteHosts.isBlocked}).catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
   const handle = serverServiceEnabled() ? await startServerService(config) : await startEmbeddedServer(config);
   reconcileMacLoginItem();
   const url = buildLocalUrl(handle.getPort());
@@ -3449,7 +3449,14 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       if (!isLocalSender(senderWebContents) || !state.sidecarUrl) throw new Error('Local desktop required');
       return (await startLocalBots())(args);
     case 'desktop_vos_settings':
-      return desktopVosSettings(args);
+    case 'desktop_computer_use':
+      if (!isLocalSender(senderWebContents) || !browserWindow || browserWindow.webContents !== senderWebContents) {
+        throw new Error('Local desktop required');
+      }
+      if (command === 'desktop_computer_use' && ['policy','prompt','running'].includes(args.action)) {
+        return chatPolicy.update(senderWebContents,args);
+      }
+      return command === 'desktop_computer_use' ? computerUseSettings(args.action) : desktopVosSettings(browserWindow, args);
     case 'desktop_collect_local_diagnostics':
       {
         const ssh = collectSshBufferDiagnostics(sshManager.diagnosticLogSnapshots());
@@ -4595,22 +4602,6 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
 };
 
 
-const showExtensionAuthoring = async (locale) => {
-  const zh = locale.startsWith('zh');
-  const options = {
-    type: 'info',
-    message: zh ? '创建 ViviChamber 插件' : 'Create a ViviChamber extension',
-    detail: zh
-      ? '在工作区会话中输入 /new-extension，接着描述插件要完成的任务。智能体会生成源码、按当前 SDK 构建，并指导你在「设置 → 扩展」里从文件夹安装和审阅权限。'
-      : 'In a workspace chat, enter /new-extension followed by what the extension should do. The agent generates the source, builds it for the current SDK, and guides you through installing the folder and reviewing its permissions in Settings → Extensions.',
-    buttons: [zh ? '关闭' : 'Close', zh ? '复制命令' : 'Copy command'],
-    defaultId: 1, cancelId: 0,
-  };
-  const owner = getMenuTargetWindow();
-  const { response } = await (owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options));
-  if (response === 1) clipboard.writeText('/new-extension ');
-};
-
 const buildMacMenu = (locale = 'en') => {
   const dispatchAction = (action) => dispatchMenuAction(action);
   const t = (key) => menuLabel(locale, key);
@@ -4627,6 +4618,8 @@ const buildMacMenu = (locale = 'en') => {
         },
         { type: 'separator' },
         { label: t('settings'), accelerator: 'Cmd+,', click: () => dispatchAction('settings') },
+        { label: 'Computer Use', visible: false, acceleratorWorksWhenHidden: true, accelerator: 'CmdOrCtrl+Shift+Alt+U', click: () => dispatchAction('computer-use') },
+        { label: 'VOS', visible: false, acceleratorWorksWhenHidden: true, accelerator: 'CmdOrCtrl+Shift+Alt+V', click: () => dispatchAction('vos-hosts') },
         { label: t('reloadWebview'), click: () => reloadMenuTargetWindow() },
         { label: t('restart'), click: () => relaunchFromMenu() },
         { label: t('commandPalette'), accelerator: 'Cmd+P', click: () => dispatchAction('command-palette') },
@@ -4649,20 +4642,6 @@ const buildMacMenu = (locale = 'en') => {
         { label: t('newWorktree'), accelerator: 'Cmd+Shift+N', click: () => dispatchAction('new-worktree-session') },
         { label: t('newMiniChat'), accelerator: 'Cmd+Alt+N', registerAccelerator: false, click: () => dispatchOpenMiniChat() },
         { type: 'separator' },
-        {
-          label: locale.startsWith('zh') ? '电脑控制 (Computer Use)…' : 'Computer Use…',
-          accelerator: 'CmdOrCtrl+Shift+Alt+U',
-          click: () => void showComputerUse(locale),
-        },
-        {
-          label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
-          accelerator: 'CmdOrCtrl+Shift+Alt+V',
-          click: () => showVosHosts(locale),
-        },
-        {
-          label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',
-          click: () => void showExtensionAuthoring(locale),
-        },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
         { label: t('close'), accelerator: 'CmdOrCtrl+W', click: closeTabOrWindow },
@@ -4748,6 +4727,8 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         },
         { type: 'separator' },
         { label: t('settings'), accelerator: 'Ctrl+,', click: () => dispatchAction('settings') },
+        { label: 'Computer Use', visible: false, acceleratorWorksWhenHidden: true, accelerator: 'CmdOrCtrl+Shift+Alt+U', click: () => dispatchAction('computer-use') },
+        { label: 'VOS', visible: false, acceleratorWorksWhenHidden: true, accelerator: 'CmdOrCtrl+Shift+Alt+V', click: () => dispatchAction('vos-hosts') },
         { label: t('reloadWebview'), click: () => reloadMenuTargetWindow() },
         { label: t('restart'), click: () => relaunchFromMenu() },
         { label: t('commandPalette'), accelerator: 'Ctrl+P', click: () => dispatchAction('command-palette') },
@@ -4764,20 +4745,6 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { label: t('newSession'), accelerator: 'Ctrl+N', click: () => dispatchAction('new-session') },
         { label: t('newWorktree'), accelerator: 'Ctrl+Shift+N', click: () => dispatchAction('new-worktree-session') },
         { type: 'separator' },
-        {
-          label: locale.startsWith('zh') ? '电脑控制 (Computer Use)…' : 'Computer Use…',
-          accelerator: 'CmdOrCtrl+Shift+Alt+U',
-          click: () => void showComputerUse(locale),
-        },
-        {
-          label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
-          accelerator: 'CmdOrCtrl+Shift+Alt+V',
-          click: () => showVosHosts(locale),
-        },
-        {
-          label: locale.startsWith('zh') ? '创建插件…' : 'Create Extension…',
-          click: () => void showExtensionAuthoring(locale),
-        },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
         roleItem('quit', 'quit'),
@@ -4933,6 +4900,8 @@ const isLocalSender = (webContents) => {
 };
 
 ipcMain.handle('openchamber:invoke', async (event, command, args) => {
+  if ((command === 'desktop_vos_settings' || command === 'desktop_computer_use') &&
+      event.senderFrame !== event.sender.mainFrame) throw new Error('Main frame required');
   if (!isLocalSender(event.sender) && !COMMANDS_SAFE_FOR_REMOTE.has(command)) {
     log.warn(`[ipc] rejected ${command} from non-local origin: ${event.sender?.getURL?.() || '(unknown)'}`);
     throw new Error('IPC not available for this origin');

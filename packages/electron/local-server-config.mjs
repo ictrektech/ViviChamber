@@ -6,7 +6,15 @@ export const DEFAULT_DESKTOP_PORT = 57123;
 export const LOOPBACK_BIND_HOST = '127.0.0.1';
 const LAN_BIND_HOST = '0.0.0.0';
 
-export const pickUnusedPort = (host = LOOPBACK_BIND_HOST) => new Promise((resolve, reject) => {
+export const pickUnusedPort = async (host = LOOPBACK_BIND_HOST) => {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const port = await probePort(host);
+    if (host !== LAN_BIND_HOST || await isPortFree(port, LOOPBACK_BIND_HOST)) return port;
+  }
+  throw new Error('No port available for local and LAN access');
+};
+
+const probePort = (host) => new Promise((resolve, reject) => {
   const server = net.createServer();
   server.listen(0, host, () => {
     const port = server.address()?.port ?? 0;
@@ -15,7 +23,8 @@ export const pickUnusedPort = (host = LOOPBACK_BIND_HOST) => new Promise((resolv
   server.on('error', reject);
 });
 
-export const isPortFree = (port, host = LOOPBACK_BIND_HOST) => {
+export const isPortFree = async (port, host = LOOPBACK_BIND_HOST) => {
+  if (host === LAN_BIND_HOST && !await isPortFree(port, LOOPBACK_BIND_HOST)) return false;
   if (!Number.isFinite(port) || port <= 0) return Promise.resolve(false);
   return new Promise((resolve) => {
     const test = net.createServer();

@@ -1,6 +1,6 @@
 import { createSshSessions } from './vivi-vos-ssh.mjs';
 import { createConnection } from 'node:net';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
+import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +18,8 @@ const managerPath = () => path.join(projectDir(), 'vivi-vos-hosts.html');
 const file = () => path.join(app.getPath('userData'), 'vivi-vos-hosts.json');
 const instances = new Map();
 const contexts = new Map();
-let manager;
+const panes = new WeakMap();
+const owners = new WeakMap();
 let agentSkills;
 let ssh;
 async function approveSsh(host, command) {
@@ -165,7 +166,8 @@ function openRemote(host, route) {
 }
 
 ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
-  if (!manager || event.sender !== manager.webContents || !event.senderFrame ||
+  const manager = owners.get(event.sender);
+  if (!manager || manager.isDestroyed() || !event.senderFrame ||
       event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(managerPath()).href) {
     throw new Error('VOS host settings are available only in the desktop manager.');
   }
@@ -330,28 +332,73 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   throw new Error('Unknown VOS hosts command.');
 });
 
-export async function desktopVosSettings({ action, locale }) {
-  if (action === 'manage') return showVosHosts(locale);
-  const hosts = await loadHosts();
-  if (action === 'list') return hosts.map(({ id, name, username, origin }) => ({ id, name, username, origin }));
-  throw new Error('Unknown VOS action');
-}
-
-export function showVosHosts(locale = app.getLocale()) {
-  if (manager && !manager.isDestroyed()) { manager.focus(); return; }
-  manager = new BrowserWindow({
-    title: 'ViviChamber · VOS',
-    width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
-      additionalArguments: ['--vivi-language=' + (locale.startsWith('zh') ? 'zh' : 'en')],
-      contextIsolation: true, sandbox: true, nodeIntegration: false,
-    },
+// Keep the credential form in a sandboxed child view. The chat renderer can
+// position the pane but never receives its inputs or the privileged host API.
+export function desktopVosSettings(owner, {action, locale, bounds, id, theme}) {
+  const current = panes.get(owner);
+  if (action === 'detach') {
+    if (current?.id === id) current.close();
+    return;
+  }
+  if (action !== 'layout' || typeof id !== 'string' || !id ||
+      ![bounds?.x,bounds?.y,bounds?.width,bounds?.height].every(Number.isFinite)) {
+    throw new Error('Invalid settings layout');
+  }
+  const zoom = owner.webContents.getZoomFactor();
+  const size = owner.getContentBounds();
+  const x = Math.max(0, Math.round(bounds.x * zoom));
+  const y = Math.max(0, Math.round(bounds.y * zoom));
+  const width = Math.min(size.width - x, Math.round(bounds.width * zoom));
+  const height = Math.min(size.height - y, Math.round(bounds.height * zoom));
+  if (width <= 0 || height <= 0) {
+    if (current?.id === id) current.view.setVisible(false);
+    return;
+  }
+  if (current?.id === id) {
+    current.view.setBounds({x,y,width,height});
+    current.view.setVisible(true);
+    return;
+  }
+  current?.close();
+  const view = new WebContentsView({webPreferences:{
+    preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
+    additionalArguments: ['--vivi-language=' + (locale?.startsWith('zh') ? 'zh' : 'en'),
+      '--vivi-theme=' + (theme === 'dark' ? 'dark' : 'light')],
+    contextIsolation:true, sandbox:true, nodeIntegration:false,
+  }});
+  const wc = view.webContents;
+  const parent = owner.webContents;
+  const navigate = (_event, _url, inPlace, mainFrame) => { if ((_event.isMainFrame ?? mainFrame) && !(_event.isSameDocument ?? inPlace)) close(); };
+  function close() {
+    if (panes.get(owner)?.view !== view) return;
+    panes.delete(owner);
+    owners.delete(wc);
+    parent.off('did-start-navigation',navigate);
+    parent.off('render-process-gone',close);
+    owner.off('closed',close);
+    if (!owner.isDestroyed()) owner.contentView.removeChildView(view);
+    if (!wc.isDestroyed()) wc.close();
+  }
+  panes.set(owner,{id,view,close});
+  owners.set(wc,owner);
+  owner.once('closed',close);
+  parent.on('did-start-navigation',navigate);
+  parent.once('render-process-gone',close);
+  wc.setWindowOpenHandler(() => ({action:'deny'}));
+  wc.on('will-navigate', event => event.preventDefault());
+  wc.on('before-input-event', (event,input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+    void wc.executeJavaScript('Boolean(document.querySelector("dialog[open]"))').then(open => {
+      if (!open && owners.has(wc)) {
+        parent.focus();
+        parent.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+        parent.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+      }
+    }).catch(() => {});
   });
-  manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  manager.webContents.on('will-navigate', (event) => event.preventDefault());
-  manager.on('closed', () => { manager = undefined; });
-  void manager.loadFile(managerPath());
+  owner.contentView.addChildView(view);
+  view.setBounds({x,y,width,height});
+  return wc.loadFile(managerPath()).catch(error => { close(); throw error; });
 }
 
 let asrBridge;
@@ -362,11 +409,13 @@ export async function configureVosAsr(options) {
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
   agentSkills = await startAgentSkills({
     root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
-    computerUse:options.computerUse, blocked:options.blocked,
+    reservedPorts:options.reservedPorts, computerUse:options.computerUse, blocked:options.blocked,
     hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill, ssh, approveSsh,
   }).catch(() => undefined);
+  if (agentSkills?.pluginDir) process.env.OPENCHAMBER_VIVI_CUA_PLUGIN = agentSkills.pluginDir;
   void agentSkills?.refresh().catch(() => {});
   asrBridge = await startVosAsrBridge({
+    reservedPorts:options.reservedPorts,
     hosts: loadHosts,
     async request(host, route, { method = 'GET', body, headers, signal } = {}) {
       const token = await platformToken(host);

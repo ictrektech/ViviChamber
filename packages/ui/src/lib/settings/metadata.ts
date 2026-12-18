@@ -32,6 +32,7 @@ export type SettingsPageSlug =
   | 'isolated-spaces'
   | 'about'
   | 'integrations'
+  | 'computer-use'
   | 'im-bot'
   | 'vos-hosts'
   | 'vos-guide'
@@ -58,6 +59,7 @@ export const SETTINGS_PAGE_ORDER: SettingsPageSlug[] = [
   'shortcuts',
   'voice',
   'integrations',
+  'computer-use',
   'im-bot',
   'vos-hosts',
   'vos-guide',
@@ -290,8 +292,9 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
   { slug: 'about', title: 'About', group: 'general', kind: 'single', keywords: ['about', 'version', 'updates', 'release', 'changelog', 'canary', 'channel'], isAvailable: (ctx) => !ctx.isVSCode },
   { slug: 'integrations', title: 'Integrations', group: 'general', kind: 'single', keywords: ['integration', 'connect', 'oauth', 'github', 'linear', 'extension', 'claude', 'plugin'], isAvailable: (ctx) => !ctx.isVSCode },
+  { slug: 'computer-use', title: 'Computer Use', group: 'general', kind: 'single', keywords: ['computer use', 'desktop control', 'accessibility', 'screen recording', '电脑控制', '辅助功能', '屏幕录制'], isAvailable: isVosDesktop },
   { slug: 'im-bot', title: 'IM bot', group: 'general', kind: 'single', keywords: ['telegram', 'wechat', 'slack', 'discord', 'feishu', 'lark', 'wecom', 'dingtalk', 'qq'], isAvailable: (ctx) => isVosWorkspace(ctx) || isVosDesktop(ctx) },
-  { slug: 'vos-hosts', title: 'VOS hosts', group: 'vos', kind: 'single', keywords: ['vos', 'hosts', 'IP', '主机'], isAvailable: isVosDesktop },
+  { slug: 'vos-hosts', title: 'VOS hosts', group: 'vos', kind: 'single', keywords: ['vos', 'hosts', 'IP', '主机', 'SSH', '私钥', 'private key'], isAvailable: isVosDesktop },
   { slug: 'vos-guide', title: 'VOS user and API guide', group: 'vos', kind: 'single', keywords: ['vos', 'docs', 'api'], isAvailable: isVosWorkspace },
   { slug: 'vos-api-operations', title: 'VOS API operations', group: 'vos', kind: 'single', keywords: ['vos', 'api', 'approvals', 'gitea', 'garm'], isAvailable: isVosWorkspace },
   { slug: 'vos-diagnostics', title: 'VOS diagnostics and repair', group: 'vos', kind: 'single', keywords: ['vos', 'diagnostics', 'repair'], isAvailable: isVosWorkspace },
@@ -394,6 +397,8 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
       return 'user-3';
     case 'integrations':
       return 'plug';
+    case 'computer-use':
+      return 'computer';
     case 'im-bot':
       return 'robot-2';
     case 'vos-hosts':

@@ -823,7 +823,7 @@ bun run lint
 
 ViviChamber builds the OpenChamber desktop client with a separate application ID
 and desktop browser profile. The local workspace still starts the bundled OpenCode
-server. Use **Settings → VOS → VOS hosts → Add or manage hosts** or **File → VOS Hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
+server. Use **Settings → VOS → VOS hosts** (Command/Ctrl + Shift + Alt + V) to add a VOS
 host. Enter its IP address or HTTPS origin, then supply a VOS username and
 password. A bare IP uses HTTPS port 1180. To reach a forwarded gateway enter
 its external port in the HTTPS field. Models and apps only require HTTPS.
@@ -938,7 +938,7 @@ macOS 请先将应用移入「应用程序」。旧版若只能打开网页，�
 应用优先从 GitHub 正式发布获取更新，连接失败会依次通过 gh-proxy.com 和 ghfast.top 重试公开下载。
 签名或安装包校验失败时会停止安装。VOS 应用仍通过应用商店升级，接口不变。
 
-**Create Extension** in the File menu shows how to start `/new-extension`.
+**Settings → Extensions → Create extension** copies `/new-extension`.
 Describe your extension in a workspace session. Review the generated source,
 then use **Settings → Extensions → Install from folder** and review the
 permissions that extension requests.
@@ -962,7 +962,7 @@ The desktop calls the host’s app, app store, NAS and async task APIs under
 
 **中文使用**
 
-- 「文件 → 创建插件」打开 `/new-extension` 的使用说明。在工作区会话说明需求，
+- 「设置 → 扩展 → 创建插件」复制 `/new-extension`。在工作区会话说明需求，
   检查生成的源码，再从「设置 → 扩展」安装本地文件夹并审阅权限。
 - 在当前聊天输入 `@VOS诊断`，按主机名、账号和地址选择目标，查看资源、应用状态与 P2P 连接。
   排查具体应用时输入 `@` 加应用名，选择同一主机和账号，查看错误与任务阶段。
@@ -1010,21 +1010,22 @@ The model list syncs every 30 seconds.
 
 ### Computer Use / 电脑控制
 
-Open **File → Computer Use** (Cmd/Ctrl+Shift+Alt+U) on macOS or Windows.
-On Mac, use Request permissions if ViviChamber is missing from System Settings.
-Grant Accessibility for control and Screen Recording for screenshots. Reopen
-the menu to check both. Restart if macOS asks. Choose Enable, then type
-`@computer-use` in a local chat and ask to list windows or inspect a window.
-Click, type and press a key only in supported windows. Local, IM and remote sessions can request control. The source cannot be verified.
-Only approve actions you initiated. The requester and model see approved results. Decline sensitive requests. Stop control from any
-prompt or the menu. Control starts off and ends on quit. No VOS login or
-public API changes. The desktop build installs the pinned MIT-licensed
-`@trycua/cua-driver` via npm for the target architecture.
+On macOS or Windows open **Settings → OpenChamber → Computer Use** (Cmd/Ctrl+Shift+Alt+U)
+and choose **Enable**. On Mac grant Accessibility for input and Screen Recording for screenshots.
+Use **Request permissions** if the app is missing, then **Check again**. Restart if macOS asks.
+In local chat ask “Open Safari” on Mac or use `@computer-use` to inspect a window.
+With **Accept all**, the active local prompt can run matching native actions without extra prompts,
+including up to ten steps in one window. Switch back to Ask to revoke this. Other sources
+and fallback calls still require confirmation. Results can reach the model. Choose **Stop control**
+to cancel pending actions. Control starts off and ends on quit. No VOS account or public API change.
+If Local unexpectedly asks for authentication, fully quit and restart. Private skill and speech
+listeners avoid the local server port even with LAN access enabled.
 
-在 Mac 或 Windows 的「文件 → 电脑控制 (Computer Use)」中开启，快捷键为
-Cmd/Ctrl+Shift+Alt+U。Mac 系统设置中没有 ViviChamber 时，点「请求系统授权」。
-操作窗口需「辅助功能」，截图另需「屏幕录制」。按系统提示重启，再打开菜单核对。
-在本机聊天输入 `@computer-use`，例如「列出窗口并读取记事本内容」。
-支持在兼容的窗口中点击、输入文字和按键。本机、IM 和远程会话均可发起请求，来源无法核实。每次单独确认，仅允许自己发起的操作，结果会交给请求方和模型。
-遇到敏感内容请拒绝。可从确认框或菜单停止控制。退出应用后自动关闭。
-无需连接 VOS，公开 API 保持不变。
+在 macOS 或 Windows 打开「设置 → OpenChamber → 电脑控制」，点「启用」，快捷键为
+Cmd/Ctrl+Shift+Alt+U。Mac 上通过「辅助功能」允许输入，截图另需「屏幕录制」。
+找不到应用时点「请求权限」，授权后点「重新检查」，按系统提示重启。
+在本机聊天中说「打开 Safari」（Mac），或输入 `@computer-use` 查看窗口。
+选择「全部接受」时，当前本机消息对应的原生工具操作免逐次确认，同一窗口最多连续执行十步。
+切回询问即可撤销。其他来源及兼容调用仍需确认，结果可能发送给模型。
+点「停止控制」可取消后续操作。默认关闭，退出后失效。无需 VOS 账号，公开 API 不变。
+若「本地」意外提示需要认证，请完全退出再启动。技能和语音服务会避开聊天后台端口，即使开启了局域网访问。

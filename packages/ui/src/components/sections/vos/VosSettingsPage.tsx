@@ -1,8 +1,7 @@
 import { LocalBots } from './LocalBots';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { invokeDesktop, isDesktopLocalOriginActive } from '@/lib/desktop';
-import { Button } from '@/components/ui/button';
-import { SettingsFieldRow, SettingsSection } from '@/components/sections/shared/SettingsSection';
+import { ComputerUsePage } from './ComputerUsePage';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { useOptionalThemeSystem } from '@/contexts/useThemeSystem';
 import { useI18n } from '@/lib/i18n';
@@ -15,44 +14,40 @@ const paths = {
   'vos-diagnostics': 'diagnostics',
 } as const;
 
-type VosPage = keyof typeof paths | 'vos-hosts';
-type Host = { id: string; name: string; origin: string; username: string };
+type VosPage = keyof typeof paths | 'vos-hosts' | 'computer-use';
 
 function DesktopVosPage({ title }: { title: string }) {
   const { t, locale } = useI18n();
-  const [hosts, setHosts] = useState<Host[]>([]);
+  const theme = useOptionalThemeSystem()?.currentTheme.metadata.variant ?? 'light';
+  const pane = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const node = pane.current;
+    if (!node) return;
     let active = true;
-    const refresh = () => {
-      void invokeDesktop<Host[]>('desktop_vos_settings', { action: 'list' }).then((items) => {
-        if (active) setHosts(items ?? []);
-      }).catch(() => { if (active) setFailed(true); });
+    const id = crypto.randomUUID();
+    const update = () => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      void invokeDesktop('desktop_vos_settings', {action:'layout', id, locale, theme, bounds:{x,y,width,height}})
+        .catch(() => { if (active) setFailed(true); });
     };
-    refresh();
-    window.addEventListener('focus', refresh);
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    window.addEventListener('resize', update);
+    document.addEventListener('transitionend', update, true);
+    update();
     return () => {
       active = false;
-      window.removeEventListener('focus', refresh);
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      document.removeEventListener('transitionend', update, true);
+      void invokeDesktop('desktop_vos_settings', {action:'detach',id}).catch(() => {});
     };
-  }, []);
-  const open = () => {
-    setFailed(false);
-    void invokeDesktop('desktop_vos_settings', { action: 'manage', locale }).catch(() => setFailed(true));
-  };
-  return (
-    <SettingsPageLayout title={title}>
-      <SettingsSection>
-        <Button variant="outline" onClick={() => open()}>{t('settings.page.vosHosts.manage')}</Button>
-        {failed && <p role="alert">{t('settings.page.vosHosts.error')}</p>}
-        {hosts.map((host) => (
-          <SettingsFieldRow key={host.id} label={host.name} description={[host.username, host.origin].filter(Boolean).join(' · ')}>
-            {null}
-          </SettingsFieldRow>
-        ))}
-      </SettingsSection>
-    </SettingsPageLayout>
-  );
+  }, [locale,theme]);
+  return <SettingsPageLayout title={title} fillHeight className="min-h-0">
+    {failed && <p role="alert">{t('settings.page.vosHosts.error')}</p>}
+    <div ref={pane} data-vos-host-pane className="min-h-0 w-full flex-1" />
+  </SettingsPageLayout>;
 }
 
 export function VosSettingsPage({ page, onClose }: { page: VosPage; onClose?: () => void }) {
@@ -61,6 +56,7 @@ export function VosSettingsPage({ page, onClose }: { page: VosPage; onClose?: ()
   const theme = useOptionalThemeSystem()?.currentTheme.metadata.variant ?? 'light';
   const language = locale.startsWith('zh') ? 'zh-CN' : 'en';
   const base = window.__OPENCHAMBER_VOS_BASE__;
+  if (page === 'computer-use') return !base && isDesktopLocalOriginActive() ? <ComputerUsePage /> : null;
   if (!base && isDesktopLocalOriginActive() && page === 'im-bot') return <LocalBots title={title} onClose={onClose} />;
   if (!base && isDesktopLocalOriginActive() && page === 'vos-hosts') return <DesktopVosPage title={title} />;
   if (!base || page === 'vos-hosts') return null;

@@ -67,6 +67,8 @@ const CHECK_FOR_UPDATES_EVENT = 'openchamber:check-for-updates';
 
 type MenuAction =
   | 'about'
+  | 'computer-use'
+  | 'vos-hosts'
   | 'settings'
   | 'command-palette'
   | 'quick-open'
@@ -178,6 +180,11 @@ export const useMenuActions = (
           setAboutDialogOpen(true);
           break;
 
+        case 'computer-use':
+        case 'vos-hosts':
+          useUIStore.getState().requestSettingsJump(action);
+          setSettingsDialogOpen(true);
+          break;
         case 'settings':
           setSettingsDialogOpen(true);
           break;

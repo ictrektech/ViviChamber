@@ -171,6 +171,10 @@ export const createManagedConfigRuntime = ({
     const includeWorkflow = settings?.agentWorkflowToolEnabled === true;
 
     const directories = [];
+    if (desktopVosFile && env.OPENCHAMBER_VIVI_CUA_PLUGIN &&
+        await fsPromises.readFile(path.join(env.OPENCHAMBER_VIVI_CUA_PLUGIN, 'index.js'), 'utf8').catch(() => null)) {
+      directories.push(env.OPENCHAMBER_VIVI_CUA_PLUGIN);
+    }
     let permissions: ReturnType<typeof managedPermissionRules> = [];
     if (agentToolRuntime && (includeControl || includeSchedule || includeWeb || includeMemory || includeKnowledge || includeNotify || includeRender || includeImage || includeSecret || includeUsage || includeTerminal || includeActions || includeWorkflow)) {
       directories.push(await agentToolRuntime.materializePlugin({ includeControl, includeSchedule, includeWeb, includeMemory, includeKnowledge, includeNotify, includeRender, includeShare, includeImage, includeSecret, includeUsage, includeTerminal, includeActions, includeWorkflow }, targetDir));

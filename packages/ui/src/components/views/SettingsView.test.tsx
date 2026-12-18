@@ -127,6 +127,10 @@ describe('SettingsView voice search availability', () => {
       __OPENCHAMBER_DESKTOP__: {
         invoke: async (command: string, args: Record<string, string>) => {
           if (command === 'desktop_local_im') return '<button>WeChat</button>';
+          if (command === 'desktop_computer_use') {
+            calls.push(args);
+            return { enabled: args.action === 'enable', mac: true, accessibility: false, screen: false };
+          }
           if (command !== 'desktop_vos_settings') return null;
           calls.push(args);
           return [{ id: 'test', name: 'Lab', origin: 'https://vos.test', username: 'alice' }];
@@ -135,13 +139,22 @@ describe('SettingsView voice search availability', () => {
     });
     const previous = useUIStore.getState().settingsPage;
     try {
-      await act(async () => root.render(<I18nProvider><SettingsView visiblePageSlugs={['vos-hosts', 'im-bot', 'vos-diagnostics']} /></I18nProvider>));
+      await act(async () => root.render(<I18nProvider><SettingsView visiblePageSlugs={['vos-hosts', 'im-bot', 'computer-use', 'vos-diagnostics']} /></I18nProvider>));
       const buttons = (label: string) => Array.from(host.querySelectorAll('button')).filter(item => item.textContent?.trim() === label);
       await act(async () => buttons('IM bot')[0].click());
       expect(host.querySelector('iframe')?.getAttribute('srcdoc')).toContain('WeChat');
       expect(calls).toHaveLength(0);
       await act(async () => buttons('VOS hosts')[0].click());
-      expect(host.textContent).toContain('alice');
+      expect(host.querySelector('[data-vos-host-pane]')).toBeTruthy();
+      expect(buttons('Add or manage hosts')).toHaveLength(0);
+      await act(async () => buttons('Computer Use')[0].click());
+      expect(calls.at(-1)?.action).toBe('status');
+      await act(async () => buttons('Open Accessibility')[0].click());
+      expect(calls.at(-1)?.action).toBe('accessibility');
+      await act(async () => buttons('Enable')[0].click());
+      expect(buttons('Stop control')).toHaveLength(1);
+      await act(async () => buttons('Stop control')[0].click());
+      expect(calls.at(-1)?.action).toBe('disable');
       expect(buttons('Open workspace')).toHaveLength(0);
       expect(buttons('Diagnostics and repair')).toHaveLength(0);
       const { createWebAPIs } = await import('../../../../web/src/api');
