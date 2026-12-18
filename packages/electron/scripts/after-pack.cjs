@@ -13,6 +13,20 @@ module.exports = async (context) => {
     : path.join(context.appOutDir, 'resources');
   const { readBinaryArchitecture } = await import('./binary-architecture.mjs');
   verifyPackagedAppContents(resourcesPath, { platform: context.electronPlatformName, arch: Arch[context.arch] }, readBinaryArchitecture);
+  if (['darwin','win32'].includes(context.electronPlatformName)) {
+    const dest = path.join(resourcesPath,'vivi-cua','node_modules');
+    fs.cpSync(path.join(__dirname,'cua','node_modules'),dest,{recursive:true,dereference:true});
+    const binaries = fs.readdirSync(dest,{recursive:true}).filter(file=>/\.(node|dll|dylib)$/.test(file));
+    if (!binaries.some(f=>f.endsWith('.node')) || !binaries.some(f=>/\.(dll|dylib)$/.test(f))) throw new Error('Missing Computer Use native runtime');
+    for (const file of binaries) {
+      if (readBinaryArchitecture(path.join(dest,file),context.electronPlatformName) !== Arch[context.arch]) throw new Error('Wrong Computer Use binary: '+file);
+    }
+    if (process.platform === context.electronPlatformName && process.arch === Arch[context.arch]) {
+      execFileSync(process.execPath, ['--input-type=module', '-e',
+        "import { CuaDriver } from '@trycua/cua-driver'; await CuaDriver.create(undefined); process.exit(0);"],
+        {cwd:path.dirname(dest),timeout:30000,stdio:'inherit'});
+    }
+  }
   // Directory builds can omit the cache configuration required by electron-updater.
   const config = path.join(resourcesPath, 'app-update.yml');
   if (['darwin', 'win32'].includes(context.electronPlatformName) && !fs.existsSync(config)) {

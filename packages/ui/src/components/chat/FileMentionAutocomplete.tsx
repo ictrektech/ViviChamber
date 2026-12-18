@@ -326,18 +326,24 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
   const skills = React.useMemo<SkillMention[]>(() => {
     if (isVos && onSkillSelect) return matchingVosSkillMentions({ locale, t }, normalizedSearchQuery);
     const result: SkillMention[] = [];
+    const query = normalizedSearchQuery.toLowerCase();
+    const hostQuery = query && discovered?.some(skill =>
+      /^vivi-.+-[a-f0-9]{12}$/.test(skill.name) && skill.description?.toLowerCase().startsWith(query + ' · '));
     for (const {name, description} of discovered ?? []) {
       const app = /^vivi-.+-[a-f0-9]{12}$/.test(name);
       const label = name === 'reimbursement' && locale.startsWith('zh') ? '报销' :
         app && description ? description.split(' · VOS ')[0] : name;
+      if (app && hostQuery && !label.toLowerCase().startsWith(query + ' · ')) continue;
       if (matchesRankQuery([name, label, description ?? ''], normalizedSearchQuery)) {
         result.push({name, label, icon: app ? 'apps' : 'file'});
       }
     }
-    if (!normalizedSearchQuery) {
-      const top = result.filter(row => row.name === 'reimbursement' || row.name.startsWith('vivi-vos-host-') || row.name.startsWith('vivi-hybrag-'));
-      return [...top, ...result.filter(row => !top.includes(row))].slice(0, 6);
-    }
+    const priority = (row: SkillMention) => {
+      if (row.name === 'reimbursement' || row.name === 'computer-use') return 0;
+      if (/^vivi-(vos-host|ssh|hybrag)-/.test(row.name)) return 1;
+      return row.icon === 'apps' ? 2 : 3;
+    };
+    result.sort((a,b) => priority(a) - priority(b) || a.label.localeCompare(b.label,locale,{numeric:true}));
     return result;
   }, [discovered, isVos, locale, normalizedSearchQuery, onSkillSelect, t]);
   const liveView = React.useMemo<MentionRows>(() => ({

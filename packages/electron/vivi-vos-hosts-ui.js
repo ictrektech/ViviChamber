@@ -125,30 +125,76 @@ function showOperation(title, ...content) {
   if (!operationPanel.open) operationPanel.showModal();
 }
 
+function sshFields(optional) {
+  const box = element('div', undefined, 'ssh-fields');
+  const method = element('select');
+  const label = element('label', t('SSH authentication','SSH 认证方式'));
+  label.append(method);
+  if (optional) method.add(new Option(t('Do not connect now','暂不连接'), 'off'));
+  method.add(new Option(t('Password','密码'), 'password'));
+  method.add(new Option(t('Private key file','私钥文件'), 'key'));
+  method.add(new Option(t('Default keys or SSH agent','默认密钥或 SSH 代理'), 'agent'));
+  const secret = element('input');
+  secret.type = 'password';
+  secret.autocomplete = 'off';
+  const caption = element('span');
+  const field = element('label');
+  field.append(caption, secret);
+  let key = '';
+  const filename = element('span');
+  const choose = action(t('Choose private key…','选择私钥文件…'), async () => {
+    const selected = await request('ssh-choose-key');
+    if (!selected || method.value !== 'key') return;
+    key = selected.key;
+    filename.textContent = selected.name;
+  });
+  box.append(label, choose, filename, field);
+  function sync() {
+    secret.value = key = filename.textContent = '';
+    choose.hidden = filename.hidden = method.value !== 'key';
+    field.hidden = !['password','key'].includes(method.value);
+    caption.textContent = method.value === 'key' ? t('Passphrase (optional)','私钥口令（可选）') : t('SSH password','SSH 密码');
+  }
+  function reset() {
+    method.selectedIndex = 0;
+    sync();
+  }
+  method.onchange = sync;
+  reset();
+  return { box, reset, take() {
+    if (method.value === 'off') return null;
+    if (optional && !form.elements.sshUser.value.trim()) throw new Error(t('Enter the SSH username.','请填写 SSH 账号。'));
+    if (method.value === 'password' && !secret.value) throw new Error(t('Enter the SSH password.','请填写 SSH 密码。'));
+    if (method.value === 'key' && !key) throw new Error(t('Choose a private key file.','请选择私钥文件。'));
+    const credentials = {password:secret.value,key};
+    reset();
+    return credentials;
+  }};
+}
+
+const auth = sshFields(true);
+byId('new-auth').append(auth.box);
+const sshHint = t('Verify the SSH host key in a terminal first. Access lasts 30 minutes. Approve each action separately.',
+  '首次使用请先在终端核对 SSH 主机密钥。授权有效期 30 分钟，每次操作单独确认。');
+auth.box.append(element('small',sshHint));
+
+async function connectSsh(id, credentials) {
+  const ok = await request('ssh-connect',{id,...credentials}).catch(()=>false);
+  return ok ? t('SSH ready. Type @SSH in chat.','SSH 已连接，在聊天中输入 @SSH。') :
+    t('SSH failed. Verify the host key in a terminal and check the account, port and credentials.','SSH 连接失败。请在终端核对主机密钥，检查账号、端口和凭据。');
+}
+
 function sshActions(host) {
   const target = host.sshUser+'@'+new URL(host.origin).hostname+':'+host.sshPort;
   return [
     action(t('Connect SSH','连接 SSH'), () => {
-      const secret = element('input');
-      secret.type = 'password';
-      secret.autocomplete = 'off';
-      const key = element('input');
-      const keyLabel = element('label',t('Private key path (optional)','本机私钥绝对路径（可选）'));
-      const passwordLabel = element('label',t('System password or key passphrase','系统密码或私钥口令'));
-      keyLabel.append(key);
-      passwordLabel.append(secret);
-      operationPanel.addEventListener('close',()=>{secret.value='';},{once:true});
-      showOperation(target, element('p', t(
-        'Verify the host key in a terminal first. Leave both fields empty for local SSH keys. Access expires in 30 minutes. Approve each operation separately.',
-        '首次连接请先在终端核对主机密钥。两项留空使用本机默认密钥。授权 30 分钟有效，每次操作单独确认。')),
-        keyLabel, passwordLabel, action(t('Connect','连接'),async()=>{
-          const password = secret.value;
-          secret.value = '';
-          const ok = await request('ssh-connect',{id:host.id,password,key:key.value.trim()});
-          notice.textContent = target+' · '+(ok ? t('SSH ready. Type @SSH in chat.','SSH 已连接，在聊天中输入 @SSH。') :
-            t('Check the host key, account, port, credentials and remote access settings.','请检查主机密钥、账号、端口、凭据及远程访问设置。'));
-          operationPanel.close();
-        }));
+      const fields = sshFields(false);
+      operationPanel.addEventListener('close',fields.reset,{once:true});
+      showOperation(target, element('p', sshHint), fields.box, action(t('Connect','连接'),async()=>{
+        const credentials = fields.take();
+        operationPanel.close();
+        notice.textContent = target+' · '+await connectSsh(host.id,credentials);
+      }));
     }),
     action(t('Disconnect SSH','断开 SSH'),async()=>{
       await request('ssh-disconnect',{id:host.id});
@@ -259,7 +305,8 @@ function render() {
         notice.textContent = t('Run in your terminal. Verify the host key before signing in.', '在终端中运行，核对主机密钥后登录。');
       }), ...sshActions(host)] : []),
       action(t('Edit', '编辑'), () => {
-        form.elements.password.value = '';
+        resetForm();
+        byId('access').open = true;
         for (const key of ['origin', 'name', 'username', 'pin', 'sshUser', 'sshPort', 'debugPort']) form.elements[key].value = host[key] || '';
         form.elements.webPort.value = new URL(host.origin).port || '443';
         form.elements.origin.readOnly = true;
@@ -322,6 +369,7 @@ function render() {
 
 function resetForm() {
   form.reset();
+  auth.reset();
   delete form.dataset.editId;
   form.elements.webPort.readOnly = false;
   form.elements.origin.readOnly = false;
@@ -339,7 +387,9 @@ form.addEventListener('submit', async (event) => {
   save.disabled = true;
   notice.textContent = t('Connecting…', '连接中…');
   try {
+    const credentials = auth.take();
     const data = Object.fromEntries(new FormData(form));
+    form.querySelector('fieldset').disabled = true;
     data.editId = form.dataset.editId;
     form.elements.password.value = '';
     let result = await request('save', data);
@@ -350,14 +400,21 @@ form.addEventListener('submit', async (event) => {
       }
       result = await request('save', { ...data, pin: result.fingerprint });
     }
-    hosts = result;
+    hosts = result.hosts;
     resetForm();
-    notice.textContent = '';
+    notice.textContent = t('VOS connected.','VOS 已连接。');
+    if (credentials) {
+      notice.textContent += t(' Connecting SSH…',' 正在连接 SSH…');
+      const message = await connectSsh(result.savedId, credentials);
+      notice.textContent = t('VOS saved. ','VOS 主机已保存。') + message;
+    }
+    notice.textContent += t(' The model list syncs every 30 seconds.', ' 模型列表每 30 秒同步一次。');
     render();
     await Promise.allSettled(hosts.map(refresh));
   } catch (error) {
     notice.textContent = connectionError(error);
   } finally {
+    form.querySelector('fieldset').disabled = false;
     save.disabled = false;
   }
 });

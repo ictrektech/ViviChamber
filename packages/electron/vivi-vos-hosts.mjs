@@ -170,6 +170,14 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     throw new Error('VOS host settings are available only in the desktop manager.');
   }
   const hosts = await loadHosts();
+  if (command === 'ssh-choose-key') {
+    const { canceled, filePaths } = await dialog.showOpenDialog(manager, {
+      defaultPath: path.join(app.getPath('home'), '.ssh'),
+      properties: ['openFile', 'showHiddenFiles'],
+    });
+    if (canceled || !filePaths.length) return null;
+    return { key: filePaths[0], name: path.basename(filePaths[0]) };
+  }
   if (command === 'list') return publicHosts(hosts);
   if (command === 'save') {
     const origin = vosOrigin(data.origin, data.webPort);
@@ -224,7 +232,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     void agentSkills?.refresh().catch(()=>{});
     if (fresh) contexts.set(updated.id, fresh);
     hostSession(updated);
-    return publicHosts(next);
+    return { hosts: publicHosts(next), savedId: updated.id };
   }
   const host = hosts.find((item) => item.id === data.id);
   if (!host) throw new Error('VOS host was removed.');
@@ -354,6 +362,7 @@ export async function configureVosAsr(options) {
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
   agentSkills = await startAgentSkills({
     root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
+    computerUse:options.computerUse, blocked:options.blocked,
     hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill, ssh, approveSsh,
   }).catch(() => undefined);
   void agentSkills?.refresh().catch(() => {});

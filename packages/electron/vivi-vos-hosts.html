@@ -19,16 +19,17 @@
         <label><span id="user-label">VOS username</span><input name="username" required autocomplete="username"></label>
         <label><span id="password-label">VOS password</span><input type="password" name="password" required autocomplete="current-password"></label>
         <label><span id="web-label">HTTPS port</span><input name="webPort" type="number" min="1" max="65535" placeholder="1180"></label>
-        <button id="save-button" type="submit">Connect</button>
-        <details><summary id="optional-label">Optional access</summary>
+        <details id="access" open><summary id="optional-label">Optional access</summary>
           <p id="optional-hint"></p>
           <label><span id="ssh-label">SSH port</span><input name="sshPort" type="number" min="1" max="65535" placeholder="22"></label>
           <label><span id="ssh-user">SSH user</span><input name="sshUser" list="ssh-users" placeholder="ictrek / vivibit" maxlength="64"></label>
           <datalist id="ssh-users"><option value="ictrek"></option><option value="vivibit"></option></datalist>
+          <div id="new-auth"></div>
           <label><span id="debug-label">HTTP diagnostics port</span><input name="debugPort" type="number" min="1" max="65535" value="1182"></label>
         </details>
         <details><summary id="tls-label">Custom VOS certificate</summary><label><span id="pin-label">Certificate SHA-256 fingerprint</span><input name="pin" spellcheck="false" maxlength="100"></label></details>
 
+        <button id="save-button" type="submit">Connect</button>
         <button id="cancel-edit" type="button" hidden>Cancel edit</button>
       </fieldset>
     </form>

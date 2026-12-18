@@ -830,9 +830,11 @@ its external port in the HTTPS field. Models and apps only require HTTPS.
 Under Optional access, set SSH (22), its account and internal HTTP (1182)
 independently. Test checks an SSH banner or an unauthenticated HTTP ping.
 Keep internal HTTP private. A successful VOS login is required to save a host.
-Leave the SSH username empty to disable SSH. With an SSH user, copy the SSH
-command to a terminal and verify the host key first. Choose Connect SSH with
-a system password, local key or SSH agent. Type @SSH in chat, select the host,
+When adding or editing a host, leave SSH authentication at Do not connect now
+or enter the SSH username and select Password, Private key file or Default keys
+or SSH agent. Choose the file in the system picker and enter its passphrase if
+encrypted. Verify the host key in a terminal first. If SSH fails, VOS remains
+saved. Use Connect SSH to retry. Type @SSH in chat, select the host,
 check health, list containers or failed services, and approve individual
 container starts/restarts or service restarts. No automatic elevation.
 Disconnect SSH to revoke access. Credentials expire after 30 minutes or on
@@ -841,8 +843,10 @@ edit, removal or exit. No public VOS API changes.
 新增主机必须验证 VOS 用户名和密码。网页默认 1180，映射后请填外部端口。
 模型和应用只需要 HTTPS。SSH 账号留空即停用，端口留空默认 22。
 内部 HTTP 默认 1182，仅匿名检测，请勿暴露到公网。
-配置 SSH 账号后，复制 SSH 命令到终端核对主机密钥，再点「连接 SSH」，
-使用系统密码、本机私钥或 SSH 代理。聊天输入 @SSH 选择主机，检查资源、
+添加或编辑时，SSH 认证默认「暂不连接」。需要 SSH 时先在终端核对主机密钥，
+填写系统账号，选「密码」「私钥文件」或「默认密钥或 SSH 代理」。
+点「选择私钥文件」从本机选取文件，加密私钥另填口令。
+SSH 失败不影响已保存的 VOS 主机，可点「连接 SSH」重试。聊天输入 @SSH 选择主机，检查资源、
 容器和失败服务。启动或重启容器、重启服务均需逐次确认，使用当前账号权限。
 点「断开 SSH」撤销授权。凭据仅在内存中保留 30 分钟，编辑、移除或退出即失效。
 VOS 公共 API 不变。
@@ -991,3 +995,36 @@ results in the same conversation. A new conversation has its own routing state.
 选择 **auto** 后，ViviChamber 会按主机和 OpenCode 会话生成固定的
 `X-VScheduler-Session-ID`，每轮请求都会携带。请在原会话中继续工具调用。
 新会话独立路由，无需手动填写标识。
+
+### Host and app mentions / 主机与应用
+
+Type `@` to browse the complete skill list. Type the exact host name, such as
+`@35`, to narrow the list to its accounts and installed applications. Choose
+a specific app to check status, restart it or repair exposed paths. Dedicated
+queries depend on the app. Host diagnostics and SSH maintenance are separate.
+The model list syncs every 30 seconds.
+
+输入 `@` 可滚动查看全部技能。输入完整主机名（例如 `@35`）可筛选该主机的账号和应用。
+选择具体应用后可查询状态、重启或修复访问路径。专用查询取决于应用支持的功能。
+主机诊断与 SSH 运维分别选择，模型列表每 30 秒同步一次。
+
+### Computer Use / 电脑控制
+
+Open **File → Computer Use** (Cmd/Ctrl+Shift+Alt+U) on macOS or Windows.
+On Mac, use Request permissions if ViviChamber is missing from System Settings.
+Grant Accessibility for control and Screen Recording for screenshots. Reopen
+the menu to check both. Restart if macOS asks. Choose Enable, then type
+`@computer-use` in a local chat and ask to list windows or inspect a window.
+Click, type and press a key only in supported windows. Local, IM and remote sessions can request control. The source cannot be verified.
+Only approve actions you initiated. The requester and model see approved results. Decline sensitive requests. Stop control from any
+prompt or the menu. Control starts off and ends on quit. No VOS login or
+public API changes. The desktop build installs the pinned MIT-licensed
+`@trycua/cua-driver` via npm for the target architecture.
+
+在 Mac 或 Windows 的「文件 → 电脑控制 (Computer Use)」中开启，快捷键为
+Cmd/Ctrl+Shift+Alt+U。Mac 系统设置中没有 ViviChamber 时，点「请求系统授权」。
+操作窗口需「辅助功能」，截图另需「屏幕录制」。按系统提示重启，再打开菜单核对。
+在本机聊天输入 `@computer-use`，例如「列出窗口并读取记事本内容」。
+支持在兼容的窗口中点击、输入文字和按键。本机、IM 和远程会话均可发起请求，来源无法核实。每次单独确认，仅允许自己发起的操作，结果会交给请求方和模型。
+遇到敏感内容请拒绝。可从确认框或菜单停止控制。退出应用后自动关闭。
+无需连接 VOS，公开 API 保持不变。

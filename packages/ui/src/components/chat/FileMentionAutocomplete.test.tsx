@@ -393,6 +393,20 @@ test('desktop @ selects a local skill or an app for the chosen host in the curre
   useSkillsStore.setState({skillsByDirectory:{[directory]:skills},loadSkills:async()=>true});
   const selected:string[]=[];
   const pick = (name:string) => { selected.push(name); };
+  for (const machine of ['35','192']) {
+    for (const app of ['meeting','office','ssh','gitea','asr','comfyui','photo']) {
+      const name = 'vivi-'+app+'-'+machine.padStart(12,'0');
+      skills.push({name,id:name,path:name,scope:'user',source:'opencode',description:machine+' · admin · '+app+' · 192.168.1.'+machine+' · VOS app'});
+    }
+  }
+  await type('', pick);
+  expect(host.textContent).toContain('192 · admin · photo');
+  await type('192',pick);
+  expect(host.textContent).not.toContain('35 · admin');
+  expect(host.textContent).toContain('192 · admin · ssh');
+  await type('35',pick);
+  expect(host.textContent).toContain('35 · admin · office');
+  expect(host.textContent).not.toContain('192 · admin');
   await type('知识库',pick);
   const second = Array.from(host.querySelectorAll('button')).find(row=>row.textContent?.includes('Host 2'));
   expect(second).toBeDefined();

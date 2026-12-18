@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,16 @@ if (env.OPENCHAMBER_DESKTOP_CHANNEL === 'canary') {
   console.log('[electron] building Canary: the release app with the Canary icons');
 }
 const targetArchitecture = resolveTargetArchitecture({ environment: env, builderArgs });
+
+if (['darwin', 'win32'].includes(process.platform)) {
+  const cwd = fileURLToPath(new URL('./cua/', import.meta.url));
+  const args = ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--cpu=' + targetArchitecture.node];
+  if (process.platform === 'win32') {
+    execFileSync('cmd.exe', ['/d', '/s', '/c', 'npm.cmd', ...args], { cwd, stdio: 'inherit' });
+  } else {
+    execFileSync('npm', args, { cwd, stdio: 'inherit' });
+  }
+}
 
 if (process.platform === 'win32' && !env.CSC_LINK && !env.WINDOWS_CSC_LINK) {
   env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';

@@ -115,6 +115,7 @@ import { requestRemoteHostUpdate } from './remote-host-update.mjs';
 import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
+import { showComputerUse, computerUse } from './vivi-cua-desktop.mjs';
 import { configureVosAsr, desktopVosSettings, showVosHosts } from './vivi-vos-hosts.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
@@ -1351,7 +1352,7 @@ const spawnLocalServer = async () => {
     attachedToRunningService = true;
     applyApplicationMenu();
   }
-  await configureVosAsr({askpass: dir => sshManager.writeAskpassFiles(dir), blocked: remoteHosts.isBlocked}).catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
+  await configureVosAsr({computerUse, askpass: dir => sshManager.writeAskpassFiles(dir), blocked: remoteHosts.isBlocked}).catch((error) => log.warn('[vivi] VOS dictation unavailable:', error.code || error.name));
   const handle = serverServiceEnabled() ? await startServerService(config) : await startEmbeddedServer(config);
   reconcileMacLoginItem();
   const url = buildLocalUrl(handle.getPort());
@@ -4649,6 +4650,11 @@ const buildMacMenu = (locale = 'en') => {
         { label: t('newMiniChat'), accelerator: 'Cmd+Alt+N', registerAccelerator: false, click: () => dispatchOpenMiniChat() },
         { type: 'separator' },
         {
+          label: locale.startsWith('zh') ? '电脑控制 (Computer Use)…' : 'Computer Use…',
+          accelerator: 'CmdOrCtrl+Shift+Alt+U',
+          click: () => void showComputerUse(locale),
+        },
+        {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',
           click: () => showVosHosts(locale),
@@ -4758,6 +4764,11 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { label: t('newSession'), accelerator: 'Ctrl+N', click: () => dispatchAction('new-session') },
         { label: t('newWorktree'), accelerator: 'Ctrl+Shift+N', click: () => dispatchAction('new-worktree-session') },
         { type: 'separator' },
+        {
+          label: locale.startsWith('zh') ? '电脑控制 (Computer Use)…' : 'Computer Use…',
+          accelerator: 'CmdOrCtrl+Shift+Alt+U',
+          click: () => void showComputerUse(locale),
+        },
         {
           label: locale.startsWith('zh') ? 'VOS 主机…' : 'VOS Hosts…',
           accelerator: 'CmdOrCtrl+Shift+Alt+V',

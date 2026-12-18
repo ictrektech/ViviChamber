@@ -14,6 +14,7 @@ test('local skills stay available without VOS and host access is isolated and re
   const repairs=[];
   let confirm=false;
   const bridge=await startAgentSkills({
+    computerUse:{request:async input=>({status:200,tool:input.tool})},
     root,hosts:async()=>hosts,approve:async()=>approved,
     ssh:{request:async(host,command,confirm)=>await confirm()?{status:200,output:host.id+' '+command}:{status:403}},
     approveSsh:async()=>approved,
@@ -30,6 +31,13 @@ test('local skills stay available without VOS and host access is isolated and re
   });
   t.after(async()=>{bridge.close();await rm(root,{recursive:true,force:true});});
   await bridge.refresh();
+  const localGuide=await readFile(join(bridge.dir,'computer-use','SKILL.md'),'utf8');
+  const url=localGuide.match(/http:\/\/127\.0\.0\.1:\d+\/computer-use/)[0];
+  const authorization=(await readFile(join(root,'computer-use.curl'),'utf8')).match(/Bearer [a-f0-9]+/)[0];
+  const body=JSON.stringify({tool:'list_windows'});
+  assert.equal((await fetch(url,{method:'POST',body})).status,403);
+  assert.equal((await fetch(url,{method:'POST',headers:{authorization,origin:'https://example.test'},body})).status,403);
+  assert.deepEqual(await (await fetch(url,{method:'POST',headers:{authorization},body})).json(),{tool:'list_windows'});
   const guide=await readFile(join(bridge.dir,'reimbursement','SKILL.md'),'utf8');
   assert.match(guide,/openpyxl/);
   assert.doesNotMatch(guide,/\/usr\/local\/lib\/openchamber|invokes\s+V-Lens/);
@@ -74,10 +82,18 @@ test('local skills stay available without VOS and host access is isolated and re
   Object.assign(hosts.at(-1),{username:'admin',password:'encrypted'});
   await bridge.refresh();
   const only=await access('ssh',null);
+  const sshDir=join(bridge.dir,bridge.nameFor('ssh',null).replace('vivi-vos-host-','vivi-ssh-'));
+  const sshGuide=await readFile(join(sshDir,'SKILL.md'),'utf8');
+  assert.match(sshGuide,/SSH 运维 Maintenance · user@lab.test:2222/);
+  assert.ok(sshGuide.includes(only.url+'/ssh'));
   const restart=()=>fetch(only.url+'/ssh',{method:'POST',headers:{...only.headers,'x-ssh-action':'restart-container','x-ssh-name':'demo'}});
   approved=false;
   assert.equal((await restart()).status,403);
   approved=true;
   assert.deepEqual(await (await restart()).json(),{output:'ssh docker restart demo'});
   assert.equal((await fetch(only.url+'/ssh',{headers:only.headers})).status,200);
+  hosts.at(-1).sshUser='';
+  await bridge.refresh();
+  await assert.rejects(readFile(join(sshDir,'SKILL.md')), {code:'ENOENT'});
+  assert.equal((await restart()).status,403);
 });
