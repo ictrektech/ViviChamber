@@ -164,7 +164,7 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
         result = json.loads(run(
             "Submit " + path.name + " for Apple notarization",
             "xcrun", "notarytool", "submit", str(path), *notary,
-            "--wait", "--timeout", "30m", "--output-format", "json",
+            "--wait", "--timeout", "75m", "--output-format", "json",
         ))
         if result.get("status") != "Accepted":
             raise RuntimeError(f"Apple notarization status for {path.name}: {result.get('status', 'unknown')}")
@@ -202,8 +202,28 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     return [archive, disk, report]
 
 
+def sign_update(payload, update):
+    # Use the same Ed25519 implementation as the desktop verifier. Pass the
+    # private key only through stdin and verify against the shipped public key.
+    verifier = Path("packages/electron/vivi-updater.mjs").read_text()
+    public = re.search(r"-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----", verifier, re.S)
+    if not public:
+        raise RuntimeError("Missing desktop update verification key")
+    script = """
+        const { sign, verify } = require('node:crypto');
+        const { payload, key, publicKey } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+        const message = Buffer.from(payload);
+        const signature = sign(null, message, key);
+        if (!verify(null, message, publicKey, signature)) process.exit(1);
+        process.stdout.write(signature);
+    """
+    data = json.dumps(dict(payload=payload, key=update.decode(), publicKey=public.group())).encode()
+    return run("Sign and verify update manifest", shutil.which("node"), "-e", script, data=data, env={})
+
+
 def release():
     version, config, update = release_inputs()
+    sign_update("ViviChamber update signing preflight", update)
     if os.environ.get("VERIFY_ONLY") == "1":
         with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
             with signing_identity(config["certificates"]["developerIdApplication"], Path(tmp)):
@@ -242,12 +262,7 @@ def release():
             files[artifact.name] = {"size": artifact.stat().st_size,
                                     "sha512": base64.b64encode(digest.digest()).decode()}
         payload = json.dumps({"version": version, "files": files}, sort_keys=True)
-        source = tmp / "update.json"
-        source.write_text(payload)
-        signing_key = tmp / "update.pem"
-        signing_key.write_bytes(update)
-        signature = run("Sign update manifest", shutil.which("openssl", path="/opt/homebrew/bin:/usr/local/bin"), "pkeyutl", "-sign", "-rawin",
-                        "-inkey", str(signing_key), "-in", str(source))
+        signature = sign_update(payload, update)
         manifest = dest / "vivichamber-update.json"
         manifest.write_text(json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}))
         artifacts.append(manifest)
