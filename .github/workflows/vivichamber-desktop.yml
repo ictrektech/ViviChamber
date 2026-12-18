@@ -167,7 +167,7 @@ jobs:
           bun run build:notifier
           bun run bundle:main
           bun run rebuild:native
-      - name: Stage macOS app for local signing
+      - name: Stage macOS app for isolated signing
         if: runner.os == 'macOS'
         working-directory: packages/electron
         shell: bash

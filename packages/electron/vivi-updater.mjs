@@ -1,7 +1,7 @@
 import { verify } from 'node:crypto';
 
 const publicKey = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAzbjb4djqfi1BiZbrnMWKmm7ct/irLqHhZ01vKTXa6YA=
+MCowBQYDK2VwAyEArURN1jfb/PMG92zMMekOJ7G5n4izfnVrSsBtVBx57ZA=
 -----END PUBLIC KEY-----`;
 const releases = 'https://github.com/ictrektech/ViviChamber/releases/';
 const routes = ['', 'https://gh-proxy.com/', 'https://ghfast.top/'];

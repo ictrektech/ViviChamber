@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Sign the exact ViviChamber macOS apps compiled by GitHub Actions."""
 
-import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -14,12 +13,10 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import tempfile
 from threading import Lock
 import time
 
-REPO = "ictrektech/ViviChamber"
 DISK_IMAGE_LOCK = Lock()
 MACHS = {bytes.fromhex(value) for value in (
     "feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca",
@@ -33,42 +30,39 @@ def run(label, *command, data=None, env=None):
     return result.stdout
 
 
-def gh(*args):
-    return run("GitHub", "gh", *args)
+
+def release_inputs():
+    os.umask(0o077)
+    version = Path("ictrek.app/VERSION").read_text().strip()
+    if (os.environ["GITHUB_REPOSITORY"] != "ictrektech/ViviChamber"
+            or os.environ["GITHUB_REF"] != "refs/tags/vos-openchamber-v" + version
+            or os.environ["GITHUB_EVENT_NAME"] != "push"
+            or not re.fullmatch(r"\d+\.\d+\.\d+-vos\.\d{2}", version)):
+        raise RuntimeError("Unexpected release source")
+    cert = {"identity": "Developer ID Application: Vivibit Inc. (Z8MNM7RZ3U)",
+            "p12Base64": os.environ.pop("APPLE_P12_BASE64"),
+            "password": os.environ.pop("APPLE_P12_PASSWORD")}
+    asc = {"keyId": os.environ.pop("APPLE_KEY_ID"), "issuerId": os.environ.pop("APPLE_ISSUER_ID"),
+           "privateKeyBase64": os.environ.pop("APPLE_P8_BASE64")}
+    update = base64.b64decode(os.environ.pop("UPDATE_SIGNING_KEY_BASE64"), validate=True)
+    data = subprocess.check_output(
+        ["/usr/bin/openssl", "pkcs12", "-clcerts", "-nokeys", "-passin", "env:P12_PASSWORD"],
+        input=base64.b64decode(cert["p12Base64"], validate=True), env={"P12_PASSWORD": cert["password"]})
+    leaf = subprocess.check_output(["/usr/bin/openssl", "x509", "-outform", "DER"], input=data)
+    if hashlib.sha256(leaf).hexdigest() != "016da30a88c824f46e4fffa9d6e26e186a4005aa5d1f717683ae07b62d3b0932":
+        raise RuntimeError("Unexpected Developer ID certificate")
+    return version, {"certificates": {"developerIdApplication": cert}, "appStoreConnect": asc}, update
 
 
 @contextmanager
 def signing_identity(export, temp):
-    p12 = base64.b64decode(export["p12Base64"], validate=True)
-    env = {**os.environ, "VIVI_INPUT_P12_PASSWORD": export["password"]}
-    options = ("-in", "/dev/stdin", "-passin", "env:VIVI_INPUT_P12_PASSWORD")
-    try:
-        certificate = run("Read Developer ID certificate", "openssl", "pkcs12", *options,
-                          "-clcerts", "-nokeys", data=p12, env=env)
-        legacy = ()
-    except RuntimeError:
-        legacy = ("-legacy",)
-        certificate = run("Read Developer ID certificate", "openssl", "pkcs12", *legacy,
-                          *options, "-clcerts", "-nokeys", data=p12, env=env)
-    raw = run("Read certificate fingerprint", "openssl", "x509", "-noout", "-fingerprint",
-              "-sha1", data=certificate).decode()
-    fingerprint = raw.split("=", 1)[1].replace(":", "").strip().upper()
-    identities = run("Check local signing identities", "security", "find-identity", "-v", "-p", "codesigning").decode()
-    if fingerprint in identities:
-        yield fingerprint, None
-        return
-
+    identity = export["identity"]
+    rewrapped = temp / "signing.p12"
+    rewrapped.write_bytes(base64.b64decode(export["p12Base64"], validate=True))
+    export_password = export["password"]
     keychain = temp / "signing.keychain-db"
     keychain_password = secrets.token_urlsafe(32)
-    export_password = secrets.token_urlsafe(32)
-    env["VIVI_TEMP_P12_PASSWORD"] = export_password
-    pem = run("Read Developer ID export", "openssl", "pkcs12", *legacy, *options, "-nodes", data=p12, env=env)
-    rewrapped = temp / "signing.p12"
-    rewrapped.touch(mode=0o600)
-    rewrapped.write_bytes(run(
-        "Rewrap signing identity", "openssl", "pkcs12", "-export", "-in", "/dev/stdin",
-        "-passout", "env:VIVI_TEMP_P12_PASSWORD", data=pem, env=env,
-    ))
+    previous = run("Read keychains", "security", "list-keychains", "-d", "user").decode().splitlines()
     run("Create temporary signing keychain", "security", "create-keychain", "-p", keychain_password, str(keychain))
     try:
         run("Unlock temporary signing keychain", "security", "unlock-keychain", "-p", keychain_password, str(keychain))
@@ -79,11 +73,13 @@ def signing_identity(export, temp):
             "-S", "apple-tool:,apple:", "-s", "-k", keychain_password, str(keychain))
         identities = run("Find imported Developer ID identity", "security", "find-identity",
                          "-v", "-p", "codesigning", str(keychain)).decode()
-        if fingerprint not in identities:
+        if identity not in identities:
             raise RuntimeError("The imported Developer ID signing identity is unavailable")
-        yield fingerprint, keychain
+        yield identity, keychain
     finally:
-        subprocess.run(["security", "delete-keychain", str(keychain)], capture_output=True, check=False)
+        run("Remove signing keychain", "security", "delete-keychain", str(keychain))
+        run("Restore keychains", "security", "list-keychains", "-d", "user", "-s",
+            *(line.strip().strip('"') for line in previous))
 
 
 def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlements):
@@ -92,6 +88,9 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     work.mkdir()
     run("Extract CI app", "ditto", "-x", "-k", str(source), str(work))
     app = work / "ViviChamber.app"
+    if app.is_symlink() or any(p.is_symlink() and not p.resolve().is_relative_to(app.resolve())
+                               for p in app.rglob("*")):
+        raise RuntimeError("Invalid application symlink")
     metadata = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     if metadata["CFBundleIdentifier"] != "com.ictrek.vivichamber":
         raise RuntimeError("Unexpected bundle identifier in the CI app")
@@ -183,44 +182,17 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     return [archive, disk, report]
 
 
-def local_release(options):
-    if sys.platform != "darwin":
-        raise RuntimeError("macOS is required for local signing")
-    sha_match = re.fullmatch(r"[0-9a-f]{40}", options.commit)
-    if not sha_match or not re.fullmatch(r"\d+\.\d+\.\d+-vos\.(?:0[1-9]|[1-9]\d)", options.version):
-        raise RuntimeError("An exact source SHA and VOS release version are required")
-    info = json.loads(gh("api", f"repos/{REPO}/actions/runs/{options.run}"))
-    required_pipeline = ".github/workflows/prepare-paired-release.yml" if options.paired else ".github/workflows/vivichamber-desktop.yml"
-    retry = info["head_sha"] != options.commit
-    if retry:
-        if not (options.paired and info["event"] == "workflow_dispatch" and info["head_branch"] == "main"):
-            raise RuntimeError("Unexpected desktop source")
-        repo = str(Path(__file__).resolve().parents[3])
-        def git(*args):
-            return run("Validate manual preparation source", "git", "-C", repo, *args).decode().strip()
-        if git("rev-parse", "HEAD") != info["head_sha"] or git("rev-parse", "refs/tags/vos-openchamber-v" + options.version + "^{commit}") != options.commit:
-            raise RuntimeError("Manual preparation does not match the local workflow and release tag")
-        git("merge-base", "--is-ancestor", options.commit, "HEAD")
-        git("diff", "--quiet", options.commit, "HEAD", "--", ".", ":!.github/workflows/prepare-paired-release.yml",
-            ":!.github/workflows/vivichamber-desktop.yml", ":!.github/workflows/vos-release.yml",
-            ":!packages/electron/scripts/sign-vivichamber-macos.py", ":!packages/electron/README.md")
-    if info["path"] != required_pipeline or info["conclusion"] != "success":
-        raise RuntimeError("GitHub Actions did not provide a successful build from the expected source")
-    dest = options.output.resolve()
-    dest.mkdir(parents=True, mode=0o700, exist_ok=False)
-    config = json.loads((Path.home() / ".apple.json").read_text())["common"]
+def release():
+    version, config, update = release_inputs()
+    dest = Path("signed").resolve()
+    dest.mkdir(mode=0o700)
     developer_id = config["certificates"]["developerIdApplication"]
     apple = config["appStoreConnect"]
-    checkout = Path(__file__).resolve().parents[3]
-    with tempfile.TemporaryDirectory(prefix=".vivi-signing-", dir=dest) as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
         tmp = Path(tmp)
-        input_dir = tmp / "unsigned"
-        gh("run", "download", str(options.run), "-R", REPO, "--pattern", "desktop-*", "--dir", str(input_dir))
+        input_dir = Path("unsigned").resolve()
         entitlements = tmp / "entitlements.plist"
-        entitlements.write_bytes(run(
-            "Read entitlements at the CI source commit", "git", "-C", str(checkout), "show",
-            options.commit + ":packages/electron/resources/entitlements.mac.plist",
-        ))
+        shutil.copyfile("packages/electron/resources/entitlements.mac.plist", entitlements)
         key = tmp / "AuthKey.p8"
         key.touch(mode=0o600)
         key.write_bytes(base64.b64decode(apple["privateKeyBase64"], validate=True))
@@ -228,33 +200,33 @@ def local_release(options):
         with signing_identity(developer_id, tmp) as (identity, keychain), ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [
                 pool.submit(sign_mac, input_dir / f"desktop-mac-{arch}" /
-                            f"ViviChamber-{options.version}-mac-{arch}-unsigned.zip",
-                            options.version, arch, dest, keychain, identity, notary, entitlements)
+                            f"ViviChamber-{version}-mac-{arch}-unsigned.zip",
+                            version, arch, dest, keychain, identity, notary, entitlements)
                 for arch in ("arm64", "x64")
             ]
             artifacts = [artifact for job in jobs for artifact in job.result()]
-        for name in (f"ViviChamber-{options.version}-win-x64.exe", "signing-win-x64.txt"):
+        for name in (f"ViviChamber-{version}-win-x64.exe", "signing-win-x64.txt"):
             artifacts.append(Path(shutil.copy2(input_dir / "desktop-win-x64" / name, dest)))
-        if options.paired:
-            files = {}
-            for artifact in artifacts:
-                if artifact.suffix not in (".zip", ".exe"):
-                    continue
-                digest = hashlib.sha512()
-                with artifact.open("rb") as stream:
-                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                        digest.update(chunk)
-                files[artifact.name] = {"size": artifact.stat().st_size,
-                                        "sha512": base64.b64encode(digest.digest()).decode()}
-            payload = json.dumps({"version": options.version, "files": files}, sort_keys=True)
-            source = tmp / "update.json"
-            source.write_text(payload)
-            signing_key = Path.home() / ".config/vivichamber/update.pem"
-            signature = run("Sign update manifest", "openssl", "pkeyutl", "-sign", "-rawin",
-                            "-inkey", str(signing_key), "-in", str(source))
-            manifest = dest / "vivichamber-update.json"
-            manifest.write_text(json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}))
-            artifacts.append(manifest)
+        files = {}
+        for artifact in artifacts:
+            if artifact.suffix not in (".zip", ".exe"):
+                continue
+            digest = hashlib.sha512()
+            with artifact.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            files[artifact.name] = {"size": artifact.stat().st_size,
+                                    "sha512": base64.b64encode(digest.digest()).decode()}
+        payload = json.dumps({"version": version, "files": files}, sort_keys=True)
+        source = tmp / "update.json"
+        source.write_text(payload)
+        signing_key = tmp / "update.pem"
+        signing_key.write_bytes(update)
+        signature = run("Sign update manifest", shutil.which("openssl", path="/opt/homebrew/bin:/usr/local/bin"), "pkeyutl", "-sign", "-rawin",
+                        "-inkey", str(signing_key), "-in", str(source))
+        manifest = dest / "vivichamber-update.json"
+        manifest.write_text(json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}))
+        artifacts.append(manifest)
     checksums = dest / "SHA256SUMS.txt"
     with checksums.open("w", encoding="utf-8") as stream:
         for file in artifacts:
@@ -263,30 +235,7 @@ def local_release(options):
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                     digest.update(chunk)
             stream.write(f"{digest.hexdigest()}  {file.name}\n")
-    if options.paired:
-        tag = "v" + options.version
-        gh("release", "create", tag, "-R", REPO, "--draft", "--target", options.commit,
-           "--title", tag,
-           "--notes", "macOS apps and disk images signed and notarized locally. Windows x64 built in GitHub Actions.",
-           *(str(file) for file in [*artifacts, checksums]))
-        gh("workflow", "run", "vos-release.yml", "-R", REPO, "--ref",
-           "main" if retry else "vos-openchamber-v" + options.version, "-f", f"desktop_run={options.run}")
-        print("Triggered paired VOS and ViviChamber promotion.")
-    print(dest)
-
-
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("run", type=int, help="GitHub Actions run ID")
-    cli.add_argument("version")
-    cli.add_argument("commit", help="Expected full source commit SHA")
-    cli.add_argument("output", type=Path, help="New output directory under ~/dev/build/openchamber")
-    cli.add_argument("--paired", action="store_true", help="Stage the signed release and trigger paired VOS publication")
-    local_release(cli.parse_args())
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (KeyError, OSError, RuntimeError, ValueError) as error:
-        sys.exit(str(error))
+    release()

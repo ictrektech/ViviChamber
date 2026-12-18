@@ -896,31 +896,17 @@ HybRAG，输入问题并确认读取和检索。应用均可查状态，可读�
 在侧栏显示选项开启「在项目下也显示进行中的工作」，即可在原项目继续查看活动会话。
 这些桌面操作沿用现有 VOS 接口。The public VOS API contract is unchanged.
 
-Run **ViviChamber Desktop** in GitHub Actions to build candidate artifacts from
-`main`. The VOS release tag starts **Prepare paired OpenChamber and
-ViviChamber release**, which compiles both macOS architectures and Windows
-from the same commit. Apple credentials stay on the release operator’s Mac.
-Run the local signing command from the checkout after the preparation run
-succeeds. It reads `~/.apple.json`, verifies the CI source, notarizes and
-staples the Mac apps and disk images, and writes the desktop checksums. With
-`--paired`, it uploads the installers to a single `v<vos-version>` draft and
-starts the VOS workflow. CI verifies the source and installer checksums,
-attaches the VOS tarball to that draft, then publishes it after the stable
-App Store upload succeeds. If CI fails, rerun the failed job against the draft.
+Run `ictrek.app/scripts/update_version.sh` to release. Only a release tag on main
+can access the `macos-release` GitHub environment. A dedicated macOS job imports
+the Vivibit Inc. Developer ID into a temporary keychain, signs both architectures,
+checks Apple notarization and signs the update manifest with an independent key.
+The publishing job verifies the signed downloads before publishing the paired
+desktop and VOS release. Windows installers are unsigned. No local Mac is needed.
+When renewing the certificate, update its SHA-256 pin in the signing and verification scripts.
 
-```bash
-python3 packages/electron/scripts/sign-vivichamber-macos.py \
-  <preparation-run-id> <vos-version> <source-sha> \
-  "$HOME/dev/build/openchamber/<vos-version>/signed-desktop" --paired
-```
-
-If the macOS 15 ARM runner pool is unavailable, dispatch
-`gh workflow run prepare-paired-release.yml --ref main` for the current version.
-This uses macOS 26 ARM and checks out the existing VOS trigger tag for every build.
-If both ARM pools are unavailable, append `-f intel_builder=true` to cross-build on Intel. This verifies the ARM binaries by architecture and does not run the ARM executables.
-Use the retry run ID and the original tag commit for signing. Keep main unchanged
-through promotion. The retry accepts only release workflow, signer and desktop
-README differences from the tag. Never move the release tag to retry a build.
+旧版桌面用户需从 GitHub Releases 手动下载安装一次。此后可正常检查更新。
+Existing desktop users must install once from GitHub Releases to switch update keys.
+VOS updates and public APIs are unchanged.
 
 Windows packaging keeps its own signing configuration.
 Open **Settings → About → Check for updates** to check the latest official
