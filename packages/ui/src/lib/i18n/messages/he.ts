@@ -671,6 +671,7 @@ export const dict = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} התאמות',
   'sessions.sidebar.header.search.placeholder': 'חיפוש הפעלות…',
   'sessions.sidebar.header.search.clear': 'נקה חיפוש',
+  'sessions.sidebar.nav.mail': 'דואר',
   'sessions.sidebar.footer.actions.settings': 'הגדרות',
   'sessions.sidebar.footer.actions.shortcuts': 'קיצורי מקשים',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'אודות OpenChamber',

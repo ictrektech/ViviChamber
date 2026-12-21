@@ -672,6 +672,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} نتائج مطابقة',
   'sessions.sidebar.header.search.placeholder': 'البحث في الجلسات…',
   'sessions.sidebar.header.search.clear': 'مسح البحث',
+  'sessions.sidebar.nav.mail': 'البريد',
   'sessions.sidebar.footer.actions.settings': 'الإعدادات',
   'sessions.sidebar.footer.actions.shortcuts': 'الاختصارات',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'حول OpenChamber',

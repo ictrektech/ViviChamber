@@ -796,6 +796,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.header.search.matchCountPlural": "Збігів: {count}",
   "sessions.sidebar.header.search.placeholder": "Пошук сесій...",
   "sessions.sidebar.header.search.clear": "Очистити пошук",
+  "sessions.sidebar.nav.mail": "Пошта",
   "sessions.sidebar.footer.actions.settings": "Налаштування",
   "sessions.sidebar.footer.actions.shortcuts": "Гарячі клавіші",
   "sessions.sidebar.footer.actions.aboutOpenChamber": "Про OpenChamber",

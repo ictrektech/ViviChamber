@@ -39,7 +39,7 @@ async function diagnostics(api) {
   return { system, usage, apps, p2p };
 }
 
-export async function startAgentSkills({reservedPorts, computerUse, blocked, root, reimbursement, hosts, call, approve, approveRepair = async () => false, ssh, approveSsh = async () => false}) {
+export async function startAgentSkills({mail, reservedPorts, computerUse, blocked, root, reimbursement, hosts, call, approve, approveRepair = async () => false, ssh, approveSsh = async () => false}) {
   const dir = join(root, 'skills');
   const local = join(dir, 'reimbursement');
   await mkdir(local, {recursive:true, mode:0o700});
@@ -64,6 +64,7 @@ export async function startAgentSkills({reservedPorts, computerUse, blocked, roo
       res.end(JSON.stringify(data));
     };
     try {
+      if (mail && req.url === '/openmail') return await mail.handle(req,send);
       if ((req.url === '/computer-use' || req.url === '/desktop-tool') && computerUse) {
         const managed = req.url === '/desktop-tool';
         if (req.headers.origin || req.headers.authorization !== 'Bearer '+(managed ? pluginKey : cuaKey) || blocked?.()) return send(403,{error:'denied'});
@@ -152,6 +153,7 @@ export async function startAgentSkills({reservedPorts, computerUse, blocked, roo
     } catch { return send(502,{error:'VOS request failed'}); }
   });
   await listenBridge(server,reservedPorts);
+  await mail?.install(root,dir,server.address().port);
   if (computerUse) {
     await mkdir(pluginDir,{recursive:true,mode:0o700});
     await writeFile(join(pluginDir,'package.json'),JSON.stringify({name:'vivi-computer-use',version:'1.0.0',private:true,type:'module',exports:{'.':'./index.js'}}),{mode:0o600});

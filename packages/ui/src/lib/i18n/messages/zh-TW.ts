@@ -812,6 +812,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} 個符合',
   'sessions.sidebar.header.search.placeholder': '搜尋會話...',
   'sessions.sidebar.header.search.clear': '清除搜尋',
+  'sessions.sidebar.nav.mail': '信箱',
   'sessions.sidebar.footer.actions.settings': '設定',
   'sessions.sidebar.footer.actions.shortcuts': '快速鍵',
   'sessions.sidebar.footer.actions.aboutOpenChamber': '關於 OpenChamber',

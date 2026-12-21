@@ -25,6 +25,19 @@ const contexts = new Map();
 const panes = new WeakMap();
 const owners = new WeakMap();
 let agentSkills;
+let mailModule;
+let mailLocale = app.getLocale();
+async function loadMail() {
+  const directory = path.resolve(miniDir(),'../openmail');
+  mailModule ??= await import(pathToFileURL(path.join(directory, 'bridge.mjs')).href);
+  mailModule.updateLocale(mailLocale);
+  return mailModule;
+}
+export async function showOpenMail(locale) {
+  if (isNetworkAccessBlocked()) throw new Error('Network access disabled');
+  if (typeof locale === 'string') mailLocale = locale;
+  return (await loadMail()).show(mailLocale);
+}
 let ssh;
 async function approveSsh(host, command) {
   const zh = app.getLocale().startsWith('zh');
@@ -340,10 +353,13 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
 // position the pane but never receives its inputs or the privileged host API.
 let controlModule;
 export function updateControlLocale(locale) {
+  mailLocale = locale;
+  mailModule?.updateLocale(locale);
   controlModule?.updateLocale(locale);
 }
 
 export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini}, handle) {
+  if (action === 'openmail') return showOpenMail(locale);
   const current = panes.get(owner);
   if (action === 'detach') {
     if (current?.id === id) current.close();
@@ -427,6 +443,7 @@ export async function configureVosAsr(options) {
   ssh = createSshSessions(options);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(projectDir(), '../../ictrek.app/runtime');
   agentSkills = await startAgentSkills({
+    mail: (await loadMail()).mailBridge(isNetworkAccessBlocked),
     root:path.join(app.getPath('userData'),'vivi-agent'), reimbursement:path.join(runtime,'skills','reimbursement'),
     reservedPorts:options.reservedPorts, computerUse:options.computerUse, blocked:options.blocked,
     hosts:loadHosts, call:skillCall, approve:approveSkill, approveRepair:approveSkill, ssh, approveSsh,

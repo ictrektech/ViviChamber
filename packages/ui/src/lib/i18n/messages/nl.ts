@@ -787,6 +787,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} treffers',
   'sessions.sidebar.header.search.placeholder': 'Sessies zoeken...',
   'sessions.sidebar.header.search.clear': 'Zoekopdracht wissen',
+  'sessions.sidebar.nav.mail': 'E-mail',
   'sessions.sidebar.footer.actions.settings': 'Instellingen',
   'sessions.sidebar.footer.actions.shortcuts': 'Sneltoetsen',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'Over OpenChamber',

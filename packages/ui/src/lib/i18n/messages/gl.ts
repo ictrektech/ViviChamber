@@ -798,6 +798,7 @@ export const dict: LocaleDictionary = {
   "sessions.sidebar.header.search.matchCountPlural": "{count} coincidencias",
   "sessions.sidebar.header.search.placeholder": "Buscar sesións...",
   "sessions.sidebar.header.search.clear": "Limpar a busca",
+  "sessions.sidebar.nav.mail": "Correo",
   "sessions.sidebar.footer.actions.settings": "Configuración",
   "sessions.sidebar.footer.actions.shortcuts": "Atallos",
   "sessions.sidebar.footer.actions.aboutOpenChamber": "Acerca de OpenChamber",

@@ -619,6 +619,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} dopasowań',
   'sessions.sidebar.header.search.placeholder': 'Szukaj sesji...',
   'sessions.sidebar.header.search.clear': 'Wyczyść wyszukiwanie',
+  'sessions.sidebar.nav.mail': 'Poczta',
   'sessions.sidebar.footer.actions.settings': 'Ustawienia',
   'sessions.sidebar.footer.actions.shortcuts': 'Skróty',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'O OpenChamber',

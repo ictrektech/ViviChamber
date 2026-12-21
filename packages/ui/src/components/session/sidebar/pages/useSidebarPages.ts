@@ -1,3 +1,5 @@
+import { invokeDesktop, isDesktopLocalOriginActive } from '@/lib/desktop';
+import { useDesktopRemoteHostActive } from '@/hooks/useDesktopRemoteHostActive';
 import React from 'react';
 import type { IconName } from '@/components/icon/icons';
 import { useGuestPages } from '@/hooks/useGuestSurfaces';
@@ -50,7 +52,8 @@ export const useArrangedSidebarPages = (enabled: boolean): readonly SidebarPage[
 };
 
 const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const remote = useDesktopRemoteHostActive();
   const overviewAvailable = useUIStore((state) => state.overviewFeatureAvailable);
   const isOverviewOpen = useUIStore((state) => state.isOverviewOpen);
   const isSourceBoardOpen = useUIStore((state) => state.isSourceBoardOpen);
@@ -78,6 +81,14 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       builtin('archive', t('sessions.sidebar.nav.archive'), isArchiveOpen, (open) => ui().setArchivePageOpen(open), 'open_archive'),
       builtin('stats', t('usageStats.openAction'), isUsageOpen, (open) => ui().setUsageStatsPageOpen(open)),
     );
+    if (!remote && isDesktopLocalOriginActive()) {
+      pages.push({
+        id: 'openmail', label: t('sessions.sidebar.nav.mail'), icon: 'mail',
+        iconSrc: null, open: false, shortcut: null,
+        toggle: () => void invokeDesktop('desktop_vos_settings', { action: 'openmail', locale })
+          .catch((error) => window.alert(String(error))),
+      });
+    }
     if (!enterpriseMode) {
       pages.push(builtin('integrations', t('integrationsCatalog.sidebar.open'), isIntegrationsCatalogOpen, (open) => ui().setIntegrationsCatalogOpen(open)));
     }
@@ -94,5 +105,5 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       });
     }
     return pages;
-  }, [enabled, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
+  }, [enabled, locale, remote, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
 };

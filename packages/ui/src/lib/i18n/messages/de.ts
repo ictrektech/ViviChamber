@@ -735,6 +735,7 @@ export const dict = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} Treffer',
   'sessions.sidebar.header.search.placeholder': 'Sitzungen durchsuchen...',
   'sessions.sidebar.header.search.clear': 'Suche löschen',
+  'sessions.sidebar.nav.mail': 'E-Mail',
   'sessions.sidebar.footer.actions.settings': 'Einstellungen',
   'sessions.sidebar.footer.actions.shortcuts': 'Tastenkürzel',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'Über OpenChamber',

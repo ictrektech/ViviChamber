@@ -710,6 +710,7 @@ export const dict = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} eşleşme',
   'sessions.sidebar.header.search.placeholder': 'Session ara...',
   'sessions.sidebar.header.search.clear': 'Aramayı temizle',
+  'sessions.sidebar.nav.mail': 'Posta',
   'sessions.sidebar.footer.actions.settings': 'Ayarlar',
   'sessions.sidebar.footer.actions.shortcuts': 'Kısayollar',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'OpenChamber hakkında',

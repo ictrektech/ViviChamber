@@ -35,7 +35,7 @@ previous="vos-openchamber-${released}"
 # managed local OpenCode plugin loader. Never reuse across service inputs.
 exclude=(':!ictrek.app/VERSION' ':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' ':!ictrek.app/scripts/update_version.sh')
 if [[ "${1:-}" == --desktop-only ]]; then
-  exclude+=(':!scripts/miniskydive/**' ':!README.zh-CN.md' ':!knip.json' ':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
+  exclude+=(':!scripts/miniskydive/**' ':!scripts/openmail/**' ':!README.zh-CN.md' ':!knip.json' ':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
 fi
 same_electron_inputs() {
   git diff --quiet "$previous" HEAD -- packages/electron/package.json && return 0

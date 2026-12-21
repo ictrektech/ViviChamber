@@ -787,6 +787,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count}件一致',
   'sessions.sidebar.header.search.placeholder': 'セッションを検索...',
   'sessions.sidebar.header.search.clear': '検索をクリア',
+  'sessions.sidebar.nav.mail': 'メール',
   'sessions.sidebar.footer.actions.settings': '設定',
   'sessions.sidebar.footer.actions.shortcuts': 'ショートカット',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'OpenChamberについて',

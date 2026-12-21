@@ -207,10 +207,16 @@ MIT
 
 ## MiniSkydive / Freefall
 
-桌面版进入「设置 → MiniSkydive / Freefall」，原配置默认使用 MiniSkydive。选择引擎和直连或已登录 VOS 主机上的 V-Scheduler 视觉模型，也可以手动输入接口地址、模型与密钥。两者都要求支持图片输入的 `POST <base_url>/chat/completions`，Freefall 还需要流式输出。语音可选本地识别或 V-Scheduler 转录模型。保存后先用演练模式启动，确认接收屏幕内容的服务。演练仍会向模型发送画面。切换引擎或关闭演练前先停止会话。
+桌面版进入「设置 → MiniSkydive / Freefall」，原配置默认使用 MiniSkydive。选择引擎和直连或已登录 VOS 主机上的 V-Scheduler 视觉模型，也可以手动输入接口地址、模型与密钥。两者都要求支持图片输入的 `POST <base_url>/chat/completions`，Freefall 还需要流式输出。语音可选本地识别或 V-Scheduler 转录模型。启动前请确认接收屏幕画面的模型。提交任务将实际操作设备。切换引擎前先停止会话。
 
 macOS 需要屏幕录制和辅助功能，Freefall 实控还需输入监控。语音需要麦克风，授权后重启。Windows 需允许桌面应用使用麦克风，目标程序应以同等权限运行。点击停止或关闭控制台可结束运行。模型缺失时请检查图片输入和 Chat Completions 支持情况，重新连接后刷新列表。
 
 Freefall 使用独立的规划、安全检查和系统输入模块，只操作本机桌面，需额外确认的操作会被拒绝。远程 WebSocket、Android、备用视觉接口和长期记忆仅供 MiniSkydive 使用。主要控件跟随应用语言，高级说明采用中英文。模型接口保持不变，不开放公共桌面控制 API。
 
 「运行服务连接」留空时使用内置服务。连接受信任的外部 MiniSkydive 服务时，填写 `wss://example.org/v1/session` 并点击「重新连接」。明文 WebSocket 仅限本机回环地址。外部服务接收指令和语音，使用自己的模型和受控设备。停止会话并清空地址即可切回内置服务。
+
+## 桌面邮箱
+
+点击左侧「邮箱」打开 OpenMail，添加账户后即可收信、搜索、撰写和管理文件夹。界面跟随主应用语言（中文或英文）。使用 ictrek.com 完整邮箱地址时自动选择阿里企业邮，IMAP 用 imap.qiye.aliyun.com 的 993 端口，SMTP 用 smtp.qiye.aliyun.com 的 465 端口，均启用 TLS。登录失败时检查客户端访问权限与授权码。只在邮箱窗口输入密码或授权码。
+
+在聊天里说「找今天的报价邮件并起草回复，先别发送」。邮箱显示逐段更新的草稿，发送前请核对发件人、收件人、抄送和正文。在邮箱设置的外观页可查看技能说明。桌面 openmail 技能使用本机带令牌的 POST /openmail 接口。提交 JSON，例如 `{"action":"help"}` 列出操作，`{"action":"accounts:list"}` 列出账户。args 是按顺序传递的参数数组。draft:update 返回临时 draftId，draft:send 和 draft:discard 需要最新编号。预览不会自动保存到服务器。发送结果不明时请先检查已发送邮件。

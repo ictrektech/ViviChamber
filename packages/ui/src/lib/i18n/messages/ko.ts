@@ -787,6 +787,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count}개 일치',
   'sessions.sidebar.header.search.placeholder': '세션 검색…',
   'sessions.sidebar.header.search.clear': '검색 지우기',
+  'sessions.sidebar.nav.mail': '메일',
   'sessions.sidebar.footer.actions.settings': '설정',
   'sessions.sidebar.footer.actions.shortcuts': '단축키',
   'sessions.sidebar.footer.actions.aboutOpenChamber': 'OpenChamber 정보',

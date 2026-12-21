@@ -787,6 +787,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.search.matchCountPlural': '{count} 个匹配',
   'sessions.sidebar.header.search.placeholder': '搜索会话...',
   'sessions.sidebar.header.search.clear': '清除搜索',
+  'sessions.sidebar.nav.mail': '邮箱',
   'sessions.sidebar.footer.actions.settings': '设置',
   'sessions.sidebar.footer.actions.shortcuts': '快捷键',
   'sessions.sidebar.footer.actions.aboutOpenChamber': '关于 OpenChamber',
