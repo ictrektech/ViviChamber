@@ -112,6 +112,20 @@ async function usableWechatSession(state, file, entry) {
 async function reply(channel, transport, settings, message, connection) {
   if (message.sender !== settings.sender) return;
   const text = isString(message.text) ? message.text.trim() : "";
+  if (!desktop && /^\/pi(?:\s|$)/i.test(text)) {
+    const result = await readJson(capability + "/im-bot/vivipi", {
+      method: "POST",
+      headers: { authorization: "Bearer " + process.env.OPENCHAMBER_VOS_CAPABILITY, "content-type": "application/json" },
+      body: JSON.stringify({ channel, sender: message.sender, connection, text: text.slice(3).trim() }),
+      signal: AbortSignal.timeout(125000),
+    }).catch(() => ({ text: "ViviPI offline" }));
+    const current = await currentSettings(channel);
+    if (!current.enabled || current.sender !== message.sender || botConnection(current) !== connection) return;
+    for (const [index, part] of (result.text.match(/[\s\S]{1,1500}/gu) ?? []).entries()) {
+      await transport.send(settings, message.chat, part, index);
+    }
+    return;
+  }
   const privateWechat = channel === "wechat" && message.chat.id === message.sender && Boolean(message.chat.context);
   if (!text && !(privateWechat && message.materials?.length)) return;
   const owner = privateWechat ? wechatSessionOwner(settings) : desktop && channel !== "wechat"

@@ -31,3 +31,9 @@ On ARM, Docker allows 20 seconds per gateway health check. After three consecuti
 On ARM64 VOS hosts the bundled OpenCode server has up to three minutes to start under storage pressure. If the workspace opens before the provider list is ready, wait for startup and retry. Other platforms retain their existing timeout.
 
 Use `ictrek.app/scripts/update_version.sh --desktop-only` after reviewing desktop-gated UI and local plugin loader changes. Verify both previously published image tags first. Any change to VOS behavior requires a normal image build.
+
+## Forward bot messages to ViviPI
+
+In ViviPI, open Settings → ViviPI → VOS hosts with the same VOS account. Choose IM bots · Local sessions, select an enabled channel and bind a local chat. From the authorized sender, send `/pi Summarize the current task`. Confirm the request on the computer and review the answer before sending it to the original chat. Everyone in a group sees the reply. Disconnect to switch chats. Bindings expire when the desktop exits. Other messages stay with the original bot. Only text is forwarded. Bot credentials stay on the host. If no channels appear, check that the bot is enabled, the host supports forwarding and both accounts match.
+
+See [the authenticated relay contract](src/README.en.md#forward-bot-messages-to-vivipi).
