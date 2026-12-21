@@ -155,13 +155,3 @@ GET _vos/help?lang=zh-CN 或 ?lang=en 在应用内打开本文档。
 ## 离线启动与存储
 
 离线启动需要本机已缓存所选平台的镜像，且原存储已挂载并可写。应用会自动重建临时运行目录。请保留数据中的隐藏文件 .vos-volume-id。若日志出现 VOS storage not ready，请恢复原存储和标记后重新启用应用。离线时依赖外网的功能仍需联网。API、端口和认证方式保持不变。 首次启动中断后，若数据目录里只有空的 .vos-volume-id，且独立校验文件尚未生成，应用会在下次启动时自动恢复。若已有其他数据或校验文件不匹配，请保留现场并核对原存储卷，切勿删除标记。 在「设置 → 关于」查看已安装的版本。官方版本后的 -vos. 和两位序号表示 VOS 修订版。当前工作区 GET /api/system/info 返回的 openchamberVersion 与商店安装版本一致。 ARM 设备负载较高时，首次打开工作区可能需要几分钟。若页面超时，请等启动完成后再打开工作区。
-
-## 将机器人消息转给 ViviPI
-
-在 ViviPI 的「设置 → ViviPI → VOS 主机」连接同一 VOS 账户，选择「IM 机器人 · 本地会话」，选中已启用的频道及本地会话并绑定。用已授权的发送者向机器人发送 `/pi 请总结当前任务`。在电脑上确认后才会运行，确认回复后才会发回原聊天。群成员也能看到回复。断开后可重新绑定，桌面退出后绑定自动失效。无此前缀的消息仍由原机器人处理。仅支持文本，机器人凭据保留在主机上。若看不到频道，请检查机器人是否启用、主机是否支持转接、账户是否一致。
-
-### API
-
-`POST /app/com.ictrek.openchamber/_vos/vivipi · Authorization: Bearer <VOS access token> · Content-Type: application/json`
-
-使用与机器人对应的 VOS 账户登录取得令牌。发送 `{"op":"list"}` 返回 `{"channels":[]}` 或已启用的频道名数组。channel 为 telegram、feishu、lark、discord、slack、wechat、wecom、dingtalk 或 qq。bind 需要 channel，返回仅保存在内存的 lease 字符串。同账户同频道只能绑定一次。poll、reply、stop 均需 channel 及 lease。poll 等待最多 5 秒，返回 message 为 null 或 {id,text}，文本最多 4000 个 UTF-16 单元，只投递一次。30 秒内未续轮询将断开。reply 还需原 id 和非空 text（最多 6000 单元），须在 120 秒内提交，accepted:true 仅表示转接已受理。stop 返回 stopped:true。不要自动重试写入。请求上限 32768 字节。401 vos_session_required 请重新登录，403 enterprise_mode 请联系管理员，409 的 error 为 busy、disabled、expired、invalid_channel、invalid_poll 或 invalid_reply，请检查绑定、频道和消息后重新连接。

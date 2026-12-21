@@ -334,24 +334,11 @@ const operations = createVosOps({
   readBody: req => readSmallJson(req, 16384),
 });
 
-import { createDesktopInbox } from "./vivipi.mjs";
-const inbox = createDesktopInbox(readBotSettings);
-
 const web = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (!url.pathname.startsWith(base)) return json(res, 404, { error: "not_found" });
     const path = decodeURIComponent(url.pathname.slice(base.length));
-    if (req.method === "POST" && path === "_vos/vivipi") {
-      const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
-      const identity = token && await verifyVosToken(token).catch(() => null);
-      if (!identity) return json(res, 401, { error: "vos_session_required" });
-      const record = (await listUsers(userFile)).find(row => row.subject === identity.subject);
-      const input = await readSmallJson(req, 32768).catch(() => null);
-      if (!record) return input?.op === "list" ? json(res, 200, { channels: [] }) : json(res, 409, { error: "expired" });
-      const result = await inbox.desktop(record.account, input);
-      return json(res, result.error === "enterprise_mode" ? 403 : result.error ? 409 : 200, result);
-    }
     if (req.method === "GET" && path === "_vos/health") return json(res, 200, { status: "ok" });
     if (req.method === "POST" && path === "_vos/session") return await login(req, res);
     if (req.method === "DELETE" && path === "_vos/session") {
@@ -492,7 +479,6 @@ const web = createServer(async (req, res) => {
       if (sessionFor(req)?.record.subject !== session.record.subject) return json(res, 401, { error: "vos_session_required" });
       if (settings.enabled && botChannel === "wechat") settings.vosOrigin = session.origin;
       await writeBotSettings(session.record.account, settings, botChannel);
-      inbox.invalidate(session.record.account, botChannel);
       if (settings.enabled) {
         rememberBotSession(session);
         void ensureTenant(session.record).catch(() => {});
@@ -612,10 +598,6 @@ const capabilities = createServer(async (req, res) => {
     const runtime = [...tenants.values()].find(tenant => tenant.key === key);
     if (!runtime) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
-    if (req.method === "POST" && url.pathname === "/im-bot/vivipi") {
-      const text = await inbox.incoming(runtime.record.account, await readSmallJson(req, 32768));
-      return json(res, 200, { text });
-    }
     if (req.method === "GET" && url.pathname === "/im-bot/config") {
       const channel = url.searchParams.get("channel");
       if (!botChannels.includes(channel)) return json(res, 404, { error: "not_found" });
