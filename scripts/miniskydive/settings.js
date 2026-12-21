@@ -51,6 +51,20 @@ async function load() {
     context:t('上下文与记忆','Context and memory'), asr:t('语音识别','Speech recognition'), vad:t('语音活动检测','Voice activity detection') };
   const choices = { dialect:['deepseek','qwen4'], mode:['local','http','ws','auto','mock'], backend:['silero','auto','energy'],
     device_target:['auto','macos','windows','android','phone'], reflect_mode:['always','smart'], coord_space:['pixel','normalized'] };
+  const connection = element(models, 'details');
+  element(connection, 'summary', t('运行服务连接','Runtime connection'));
+  field(connection, t('后端 WebSocket 地址','Backend WebSocket URL'), data, 'websocket');
+  element(connection, 'p', t('留空使用内置服务和本机的模型设置。外部服务使用自己的模型和目标设备，地址示例为 wss://example.org/v1/session。仅本机支持 ws。', 'Leave blank for the built-in service and linked models. External services use their own models and target devices. Example wss://example.org/v1/session. Plain ws is limited to localhost.'));
+  const reconnect = element(connection, 'button', t('重新连接','Reconnect'));
+  reconnect.type = 'button';
+  reconnect.onclick = async () => {
+    if (!document.querySelector('form').reportValidity()) return;
+    try {
+      await request('stop');
+      await request('start', data);
+      await refresh();
+    } catch { statusLine.textContent = message; }
+  };
   data.shortcuts ??= false;
   field(models, t('全局快捷键（控制台打开期间）','Global shortcuts while the console is open'), data, 'shortcuts');
   element(models, 'p', t('Ctrl+空格切换语音，Alt+空格显示或隐藏控制台，Alt+D 切换画笔。', 'Ctrl+Space toggles voice. Alt+Space shows or hides the console. Alt+D toggles drawing.'));

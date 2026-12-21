@@ -42,8 +42,15 @@ def configure(data):
 
 async def run():
     message = json.loads(sys.stdin.buffer.readline())
-    cfg = configure(message["config"])
-    service = create_app(cfg)
+    from connection import external_console
+    endpoint = message["config"].get("websocket")
+    if endpoint:
+        cfg = AppConfig()
+        cfg.agent.dry_run = message["config"]["agent"]["dry_run"]
+        service = external_console(endpoint)
+    else:
+        cfg = configure(message["config"])
+        service = create_app(cfg)
     from skydive_agent.api import server
     if message["config"].get("captions", True):
         server.CONSOLE_HTML = server.CONSOLE_HTML.replace('addLog("user", d.text);', 'showCaption(d.text); addLog("user", d.text);')

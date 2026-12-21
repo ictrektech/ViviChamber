@@ -135,6 +135,29 @@ ipcMain.handle('vivi:mini', async (event, action, input) => {
   if (action === 'save') return;
   if (consoleWindow) { consoleWindow.show(); return true; }
   if (pending || worker) throw new Error('Busy');
+  if (input.websocket?.trim()) {
+    const target = new URL(input.websocket.trim());
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
+    if ((target.protocol !== 'wss:' && !(local && target.protocol === 'ws:')) ||
+        target.username || target.password || target.search || target.hash || target.pathname !== '/v1/session') {
+      throw new Error('Invalid MiniSkydive endpoint');
+    }
+    const { zh, captions, shortcuts, showOwnWindow } = input;
+    pending = true;
+    try {
+      const answer = await dialog.showMessageBox({ type: 'warning', title: 'MiniSkydive',
+        message: zh ? '连接外部 MiniSkydive 服务？' : 'Connect to an external MiniSkydive service?',
+        detail: target.origin + '\n' + (zh
+          ? '该服务接收任务和语音，使用它自己的模型并控制其目标设备。只连接你信任的服务。'
+          : 'This service receives tasks and voice, uses its own models and controls its target device. Connect only to a trusted service.'),
+        buttons: zh ? ['取消','连接'] : ['Cancel','Connect'], defaultId: 0, cancelId: 0 });
+      if (!answer.response || event.sender.isDestroyed() || owner.blocked()) return false;
+      await launch({ zh, captions, shortcuts, showOwnWindow, websocket: target.href, agent: { dry_run: input.agent.dry_run } });
+      return true;
+    } catch { stop(); throw new Error('Connection failed'); }
+    finally { pending = false; }
+  }
+  input.websocket = '';
   const vision = owner.models.vision.find(m => m.id === input.vision);
   const speech = owner.models.speech.find(m => m.id === input.audio);
   if ((input.vision && !vision) || (input.audio && !speech)) throw new Error('Unavailable');
