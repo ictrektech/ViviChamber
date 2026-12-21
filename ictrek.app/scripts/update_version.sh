@@ -35,11 +35,25 @@ previous="vos-openchamber-${released}"
 # managed local OpenCode plugin loader. Never reuse across service inputs.
 exclude=(':!ictrek.app/VERSION' ':!packages/electron/**' ':!.github/**' ':!README.md' ':!ictrek.app/README.md' ':!ictrek.app/scripts/update_version.sh')
 if [[ "${1:-}" == --desktop-only ]]; then
-  exclude+=(':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
+  exclude+=(':!scripts/miniskydive/**' ':!README.zh-CN.md' ':!knip.json' ':!packages/ui/src/**' ':!packages/web/server/lib/opencode/managed-config-file.ts')
 fi
+same_electron_inputs() {
+  git diff --quiet "$previous" HEAD -- packages/electron/package.json && return 0
+  [[ "${1:-}" == --desktop-only ]] || return 1
+  # Only electron-builder resources and macOS privacy strings are packaging inputs.
+  python3 - "$previous" <<'PYTHON'
+import json, subprocess, sys
+def inputs(ref):
+    data = json.loads(subprocess.check_output(["git", "show", ref + ":packages/electron/package.json"]))
+    data["build"].pop("extraResources", None)
+    data["build"]["mac"].pop("extendInfo", None)
+    return data
+sys.exit(inputs(sys.argv[1]) != inputs("HEAD"))
+PYTHON
+}
 if [[ "$released" == "v$upstream"-vos.* ]] && git rev-parse --verify --quiet "$previous^{commit}" >/dev/null &&
    git diff --quiet "$previous" HEAD -- . "${exclude[@]}" &&
-   git diff --quiet "$previous" HEAD -- packages/electron/package.json; then
+   same_electron_inputs "${1:-}"; then
   published="$(gh release view "$released" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')"
   if [[ "$published" == true ]]; then
     image_version="${released#v}"
