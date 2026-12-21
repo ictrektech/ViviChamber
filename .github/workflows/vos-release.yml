@@ -19,6 +19,9 @@ concurrency:
   group: openchamber-vos-release
   cancel-in-progress: false
 
+env:
+  DEFER_STORE_TAG: vos-openchamber-v2.10.2-vos.10
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -62,12 +65,9 @@ jobs:
               raise SystemExit("Feishu release secrets are missing")
           (Path.home() / ".feishu.components.json").write_text(json.dumps(payload))
           PY
-      - name: Connect to the VOS App Store
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-        run: bash ictrek.app/scripts/appstore_tunnel.sh open
       - name: Build and validate pull package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./ictrek.app/scripts/package.sh
       - name: Attach VOS package to the shared release draft
         env:
@@ -100,7 +100,14 @@ jobs:
           printf '\n%s\n' 'OpenChamber for VOS (pull.tar) and ViviChamber for macOS (DMG or ZIP) and Windows x64 (EXE). See the signing reports and SHA256SUMS.txt for desktop downloads.' >> release-notes.md
           echo "旧版桌面用户请从本页手动安装一次新版，之后可恢复自动更新。 Existing desktop users must install this release manually once to trust the new update key." >> release-notes.md
           gh release edit "$tag" --title "$tag" --notes-file release-notes.md
+      - name: Connect to the VOS App Store
+        if: github.ref_name != env.DEFER_STORE_TAG
+        env:
+          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+        run: bash ictrek.app/scripts/appstore_tunnel.sh open
       - name: Publish to the stable VOS channel
+        if: github.ref_name != env.DEFER_STORE_TAG
         run: |
           set -euo pipefail
           curl -fsS --max-time 300 -F "package=@ictrek.app/dist/openchamber_${PACKAGE_VERSION}_pull.tar" \
@@ -111,7 +118,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "v$PACKAGE_VERSION" --draft=false --latest
       - name: Close VOS App Store connection
-        if: always()
+        if: always() && github.ref_name != env.DEFER_STORE_TAG
         env:
           APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
         run: bash ictrek.app/scripts/appstore_tunnel.sh close
