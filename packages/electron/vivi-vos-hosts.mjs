@@ -1,5 +1,5 @@
 import { miniProviders } from './vivi-mini-providers.mjs';
-import { isNetworkAccessBlocked } from '@openchamber/web/server/lib/enterprise-mode.js';
+import { isNetworkAccessBlocked, watchEnterprisePolicy } from '@openchamber/web/server/lib/enterprise-mode.js';
 import { createSshSessions } from './vivi-vos-ssh.mjs';
 import { createConnection } from 'node:net';
 import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, safeStorage, session } from 'electron';
@@ -26,10 +26,13 @@ const panes = new WeakMap();
 const owners = new WeakMap();
 let agentSkills;
 let mailModule;
+const refreshMailPolicy = () => mailModule?.setNetworkPolicy(isNetworkAccessBlocked);
+app.once('will-quit', watchEnterprisePolicy({onChange: refreshMailPolicy}));
 let mailLocale = app.getLocale();
 async function loadMail() {
   const directory = path.resolve(miniDir(),'../openmail');
   mailModule ??= await import(pathToFileURL(path.join(directory, 'bridge.mjs')).href);
+  refreshMailPolicy();
   mailModule.updateLocale(mailLocale);
   return mailModule;
 }

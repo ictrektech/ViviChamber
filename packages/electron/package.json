@@ -168,6 +168,7 @@
       "icon": "resources/icons/icon.icns",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "extendInfo": {
+        "NSContactsUsageDescription": "OpenMail uses Contacts to suggest recipients when you enable contact import. / 启用通讯录导入后，邮箱会使用联系人信息建议收件人。",
         "NSMicrophoneUsageDescription": "Use the microphone for voice commands and dictation.",
         "CFBundleIconName": "AppIcon",
         "NSLocalNetworkUsageDescription": "ViviChamber needs access to devices and services on your local network.",
