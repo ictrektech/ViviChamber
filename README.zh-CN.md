@@ -205,10 +205,12 @@ Bug 请提交到 [issues](https://github.com/openchamber/openchamber/issues/new/
 
 MIT
 
-## MiniSkydive
+## MiniSkydive / Freefall
 
-在 macOS 或 Windows 的「设置 → MiniSkydive」选择直连供应商或已登录 VOS 主机提供的视觉模型，要求支持 OpenAI Chat Completions 图片输入。手动配置时填写 API 基础地址、模型和密钥。语音可选本地识别（首次使用需下载权重）、V-Scheduler 转录模型或单独的 ASR 接口。更改供应商后点击「重新加载」。
+桌面版进入「设置 → MiniSkydive / Freefall」，原配置默认使用 MiniSkydive。选择引擎和直连或已登录 VOS 主机上的 V-Scheduler 视觉模型，也可以手动输入接口地址、模型与密钥。两者都要求支持图片输入的 `POST <base_url>/chat/completions`，Freefall 还需要流式输出。语音可选本地识别或 V-Scheduler 转录模型。保存后先用演练模式启动，确认接收屏幕内容的服务。演练仍会向模型发送画面。切换引擎或关闭演练前先停止会话。
 
-首次使用保留「演练模式」，点击「启动」，确认模型后输入任务或开启语音。需要实际操作时先停止控制台，关闭演练模式后重新启动。macOS 请允许屏幕录制和辅助功能，使用语音还需授权麦克风。Windows 请允许桌面应用使用麦克风，权限较高的窗口可能拒绝操作。屏幕截图会发给选中的视觉模型，远程识别时语音会发给所选语音服务。运行目录可能保存截图与转录。关闭控制台即可停止采集。此桌面功能不开放公共控制 API。
+macOS 需要屏幕录制和辅助功能，Freefall 实控还需输入监控。语音需要麦克风，授权后重启。Windows 需允许桌面应用使用麦克风，目标程序应以同等权限运行。点击停止或关闭控制台可结束运行。模型缺失时请检查图片输入和 Chat Completions 支持情况，重新连接后刷新列表。
+
+Freefall 使用独立的规划、安全检查和系统输入模块，只操作本机桌面，需额外确认的操作会被拒绝。远程 WebSocket、Android、备用视觉接口和长期记忆仅供 MiniSkydive 使用。主要控件跟随应用语言，高级说明采用中英文。模型接口保持不变，不开放公共桌面控制 API。
 
 「运行服务连接」留空时使用内置服务。连接受信任的外部 MiniSkydive 服务时，填写 `wss://example.org/v1/session` 并点击「重新连接」。明文 WebSocket 仅限本机回环地址。外部服务接收指令和语音，使用自己的模型和受控设备。停止会话并清空地址即可切回内置服务。

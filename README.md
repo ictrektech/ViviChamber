@@ -238,11 +238,25 @@ for the first installation. **Settings → About → Check for updates** checks
 that same release channel. The automatic update switch enables background
 downloads and installation on quit. The VOS package remains managed by VOS.
 
-## MiniSkydive
+## MiniSkydive / Freefall
 
-On macOS or Windows, open **Settings → MiniSkydive**. Choose an OpenAI Chat Completions vision model from a direct provider or a signed-in VOS host. For manual configuration enter the API base URL, model and key. Choose local speech recognition (first use downloads weights), a V-Scheduler transcription model or a separate ASR endpoint. Reload after changing providers.
+Open **Settings → MiniSkydive / Freefall** on the desktop. Existing profiles keep MiniSkydive.
+Choose an engine and a vision model from a configured OpenAI-compatible provider or a signed-in
+VOS host with a V-Scheduler vision deployment. For manual setup, enter a base URL, model and
+key. Both use POST `<base_url>/chat/completions` with image input. Freefall requires streaming.
+Select local speech recognition or a V-Scheduler transcription model. Save, start in dry run
+and check the destination before confirming. Dry runs still send screen images to the model.
+Stop before switching engines or disabling dry run. macOS requires Screen Recording and
+Accessibility for control, plus Input Monitoring for Freefall. Enable microphone access for
+voice and restart after changing permissions. On Windows allow desktop microphone access and
+keep target apps at the same privilege level. Use Stop or close the console to end control.
 
-Start with **Dry run** enabled. Confirm the destination, type a task or start voice input. For real actions, stop the console, disable Dry run and start again. Grant Screen Recording and Accessibility on macOS and microphone access for voice. On Windows allow desktop microphone access. Elevated windows may reject input. Screenshots go to the chosen vision endpoint. Speech goes to the selected ASR service when remote recognition is enabled. The runs directory can contain screenshots and transcripts. Close the console to stop capture. This desktop feature exposes no public control API.
+Freefall uses its own planner, safety gate and OS input backend on the current desktop.
+It declines actions requiring additional confirmation. External WebSocket sessions, Android,
+fallback vision endpoints and persistent memory are MiniSkydive options. Main controls follow
+the app language. Technical descriptions use Chinese or English. Existing model APIs are unchanged.
+No public desktop-control endpoint is exposed. If a model is missing, check its image input
+and Chat Completions support, refresh the provider connection and reload the list.
 
 Leave **Runtime connection** blank to use the bundled service. To connect to a trusted external MiniSkydive server, enter `wss://example.org/v1/session` and select **Reconnect**. Plain WebSocket is limited to loopback. External sessions use the server’s models and controlled device. They receive your instructions and voice input. Stop the session and clear the address to switch back.
 

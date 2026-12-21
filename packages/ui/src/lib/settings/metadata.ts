@@ -292,7 +292,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
   { slug: 'about', title: 'About', group: 'general', kind: 'single', keywords: ['about', 'version', 'updates', 'release', 'changelog', 'canary', 'channel'], isAvailable: (ctx) => !ctx.isVSCode },
   { slug: 'integrations', title: 'Integrations', group: 'general', kind: 'single', keywords: ['integration', 'connect', 'oauth', 'github', 'linear', 'extension', 'claude', 'plugin'], isAvailable: (ctx) => !ctx.isVSCode },
-  { slug: 'miniskydive', title: 'MiniSkydive', group: 'general', kind: 'single', keywords: ['screen', 'voice', '语音控制'], isAvailable: isVosDesktop },
+  { slug: 'miniskydive', title: 'MiniSkydive / Freefall', group: 'general', kind: 'single', keywords: ['screen', 'voice', '语音控制'], isAvailable: isVosDesktop },
   { slug: 'computer-use', title: 'Computer Use', group: 'general', kind: 'single', keywords: ['computer use', 'desktop control', 'accessibility', 'screen recording', '电脑控制', '辅助功能', '屏幕录制'], isAvailable: isVosDesktop },
   { slug: 'im-bot', title: 'IM bot', group: 'general', kind: 'single', keywords: ['telegram', 'wechat', 'slack', 'discord', 'feishu', 'lark', 'wecom', 'dingtalk', 'qq'], isAvailable: (ctx) => isVosWorkspace(ctx) || isVosDesktop(ctx) },
   { slug: 'vos-hosts', title: 'VOS hosts', group: 'vos', kind: 'single', keywords: ['vos', 'hosts', 'IP', '主机', 'SSH', '私钥', 'private key'], isAvailable: isVosDesktop },

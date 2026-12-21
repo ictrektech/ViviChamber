@@ -132,19 +132,27 @@ jobs:
           JS
       - name: Resolve MiniSkydive revision
         shell: bash
-        run: echo "MINI_REV=$(cat scripts/miniskydive/revision)" >> "$GITHUB_ENV"
+        run: |
+          echo "MINI_REV=$(cat scripts/miniskydive/revision)" >> "$GITHUB_ENV"
+          echo "FREEFALL_REV=$(cat scripts/miniskydive/freefall-revision)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
           repository: MiG-NJU/MiniSkydive
           ref: ${{ env.MINI_REV }}
           path: mini-source
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: walidboulanouar/freefall
+          ref: ${{ env.FREEFALL_REV }}
+          path: freefall-source
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
       - name: Freeze MiniSkydive for the target desktop
-        run: python scripts/miniskydive/build.py mini-source
+        run: python scripts/miniskydive/build.py mini-source freefall-source
       - name: Build desktop runtime and bundle OpenCode
         working-directory: packages/electron
         shell: bash

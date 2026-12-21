@@ -116,7 +116,7 @@ import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPac
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { chatPolicy, computerUseSettings, computerUse } from './vivi-cua-desktop.mjs';
-import { configureVosAsr, desktopVosSettings } from './vivi-vos-hosts.mjs';
+import { configureVosAsr, desktopVosSettings, updateControlLocale } from './vivi-vos-hosts.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
@@ -4533,7 +4533,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     case 'desktop_set_locale': {
       if (typeof args.locale === 'string') {
         appMenuLocale = normalizeMenuLocale(args.locale);
-        setContextMenuLocale(args.locale);
+        for (const apply of [setContextMenuLocale, updateControlLocale]) apply(args.locale);
         if (process.platform === 'darwin') applyApplicationMenu();
       }
       return null;

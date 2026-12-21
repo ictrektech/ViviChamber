@@ -3,6 +3,7 @@ import asyncio
 import dataclasses
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -40,16 +41,44 @@ def configure(data):
     return cfg
 
 
+locale = "en"
+
+
+def set_locale(value):
+    global locale
+    if isinstance(value, str) and re.fullmatch(r"[a-z]{2,3}(-[A-Za-z]{2,4})?", value):
+        locale = value.split("-")[0]
+
+
 async def run():
     message = json.loads(sys.stdin.buffer.readline())
     from connection import external_console
     endpoint = message["config"].get("websocket")
+    config = message["config"]
+    engine = config.get("engine", "miniskydive")
+    if engine not in ("freefall", "miniskydive") or (endpoint and engine != "miniskydive"):
+        raise ValueError("Invalid engine")
+    set_locale(config.get("locale") or ("zh" if config.get("zh") else "en"))
     if endpoint:
         cfg = AppConfig()
         cfg.agent.dry_run = message["config"]["agent"]["dry_run"]
         service = external_console(endpoint)
     else:
         cfg = configure(message["config"])
+        if engine == "freefall":
+            from freefall_engine import install
+            install(cfg, lambda: locale)
+        else:
+            from skydive_agent.agent import runtime
+            from skydive_agent.api import skydive_session
+
+            class LocalizedRuntime(runtime.SkyDiveRuntime):
+                async def _run_goal(self, *args, **kwargs):
+                    self.memory.system_prompt = runtime.SHARED_SYSTEM_PROMPT + (
+                        f"\nUse {locale} for user-facing replies. Keep command syntax unchanged.")
+                    return await super()._run_goal(*args, **kwargs)
+
+            skydive_session.SkyDiveRuntime = LocalizedRuntime
         service = create_app(cfg)
     from skydive_agent.api import server
     if message["config"].get("captions", True):
@@ -61,6 +90,24 @@ async def run():
     micBtn""")
     if cfg.agent.dry_run:
         server.CONSOLE_HTML = server.CONSOLE_HTML.replace('mode: "drive"', 'mode: "dry-run"')
+        # WebConsole has no native command consumer. A dry run must resolve
+        # simulated commands without waiting for the native app's ACK timeout.
+        if not endpoint:
+            hook = 'if (t === "computer.label.updated") {'
+            if server.CONSOLE_HTML.count(hook) != 1:
+                raise RuntimeError("MiniSkydive console protocol changed")
+            server.CONSOLE_HTML = server.CONSOLE_HTML.replace(hook, """
+    if (t === "computer.commands") {
+      const results = (d.cmds || []).map(cmd => ({
+        cmd_id: cmd.cmd_id, ok: cmd.mode === "dry-run", simulated: true, exec_ms: 0
+      }));
+      ws.send(JSON.stringify({type:"computer.command.results", data:{results}}));
+      return;
+    }
+    """ + hook)
+    if engine == "freefall":
+        server.CONSOLE_HTML = server.CONSOLE_HTML.replace("MiniSkydive Console", "Freefall").replace(
+            '<select id="targetSelect">', '<select id="targetSelect" disabled>')
     routes = {"/console", "/v1/device", "/v1/device/screenshot.jpg", "/v1/session"}
 
     async def private(scope, receive, send):
@@ -90,12 +137,16 @@ async def run():
 
 
 def watch_parent():
-    sys.stdin.buffer.read()
+    for line in sys.stdin.buffer:
+        set_locale(json.loads(line).get("locale"))
     os._exit(0)
 
 
 if __name__ == "__main__":
-    if "--schema" in sys.argv:
+    if "--verify-freefall" in sys.argv:
+        from verify_brain import verify
+        asyncio.run(verify())
+    elif "--schema" in sys.argv:
         print(json.dumps(defaults()))
     else:
         # Read the launch envelope before starting the EOF watchdog.

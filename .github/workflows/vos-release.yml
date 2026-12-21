@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEFER_STORE_TAG: vos-openchamber-v2.10.2-vos.10
+  DEFER_STORE_TAG: vos-openchamber-v2.10.2-vos.11
 
 jobs:
   release:

@@ -338,6 +338,11 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
 
 // Keep the credential form in a sandboxed child view. The chat renderer can
 // position the pane but never receives its inputs or the privileged host API.
+let controlModule;
+export function updateControlLocale(locale) {
+  controlModule?.updateLocale(locale);
+}
+
 export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini}, handle) {
   const current = panes.get(owner);
   if (action === 'detach') {
@@ -366,7 +371,7 @@ export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mi
   current?.close();
   const view = new WebContentsView({webPreferences:{
     preload: mini ? path.join(miniDir(), 'preload.cjs') : path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
-    additionalArguments: ['--vivi-language=' + (locale?.startsWith('zh') ? 'zh' : 'en'),
+    additionalArguments: ['--vivi-language=' + (mini ? locale || 'en' : locale?.startsWith('zh') ? 'zh' : 'en'),
       '--vivi-theme=' + (theme === 'dark' ? 'dark' : 'light')],
     contextIsolation:true, sandbox:true, nodeIntegration:false,
   }});
@@ -404,9 +409,13 @@ export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mi
   view.setBounds({x,y,width,height});
   if (mini) {
     const entry = pathToFileURL(path.join(miniDir(), 'main.mjs')).href;
-    const providers = handle?.miniProviders ? handle.miniProviders() : miniProviders();
-    return Promise.all([import(entry), providers]).then(([module, rows]) =>
-      module.attachMini(wc, asrBridge, undefined, isNetworkAccessBlocked, () => rows)).catch(error => { close(); throw error; });
+    return import(entry).then(module => {
+      if (wc.isDestroyed()) return;
+      controlModule = module;
+      module.updateLocale(locale || 'en');
+      return module.attachMini(wc, asrBridge, undefined, isNetworkAccessBlocked,
+        () => handle?.miniProviders ? handle.miniProviders() : miniProviders());
+    }).catch(error => { close(); throw error; });
   }
   return wc.loadFile(managerPath()).catch(error => { close(); throw error; });
 }

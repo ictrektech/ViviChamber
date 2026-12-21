@@ -1,6 +1,6 @@
 const vosSettingsEnglish = {
   'settings.view.nav.group.vos': 'VOS',
-  'settings.mini.title': 'MiniSkydive',
+  'settings.mini.title': 'MiniSkydive / Freefall',
   'settings.cua.title': 'Computer Use',
   'settings.cua.enable': 'Enable',
   'settings.cua.stop': 'Stop control',
@@ -423,7 +423,7 @@ export const settingsLayoutI18n = {
   },
   'zh-CN': {
     'settings.view.nav.group.vos': 'VOS',
-    'settings.mini.title': 'MiniSkydive',
+    'settings.mini.title': 'MiniSkydive / Freefall',
     'settings.cua.title': '电脑控制',
     'settings.cua.enable': '启用',
     'settings.cua.stop': '停止控制',
@@ -498,7 +498,7 @@ export const settingsLayoutI18n = {
   },
   'zh-TW': {
     'settings.view.nav.group.vos': 'VOS',
-    'settings.mini.title': 'MiniSkydive',
+    'settings.mini.title': 'MiniSkydive / Freefall',
     'settings.cua.title': '電腦控制',
     'settings.cua.enable': '啟用',
     'settings.cua.stop': '停止控制',
