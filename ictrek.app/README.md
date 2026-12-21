@@ -31,3 +31,9 @@ On ARM, Docker allows 20 seconds per gateway health check. After three consecuti
 On ARM64 VOS hosts the bundled OpenCode server has up to three minutes to start under storage pressure. If the workspace opens before the provider list is ready, wait for startup and retry. Other platforms retain their existing timeout.
 
 Use `ictrek.app/scripts/update_version.sh --desktop-only` after reviewing desktop-gated UI and local plugin loader changes. Verify both previously published image tags first. Any change to VOS behavior requires a normal image build.
+
+## Store publication via Console
+
+After the GitHub release, the separate `appstore` job uses V-Scheduler's pinned publisher. Restrict the `vos-appstore` environment to the trusted release branch and this app's trigger tags. Set the direct asset manager origin `VOS_APPSTORE_URL` (scheme, host and port only) and the Console login `VOS_CONSOLE_USERNAME` and `VOS_CONSOLE_PASSWORD` in that environment.
+
+The job verifies the GitHub digest and manifest ID `com.ictrek.openchamber`, publishes to `apps-prod` on `stable` via OIDC, then checks the version and downloaded bytes. If publication fails, check the store before retrying only the failed job. Existing versions are never overwritten.

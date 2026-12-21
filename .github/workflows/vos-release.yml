@@ -7,10 +7,13 @@ on:
         required: true
       FEISHU_APP_SECRET:
         required: true
-      APPSTORE_IP:
-        required: true
-      APPSTORE_TOKEN:
-        required: true
+      # The store job resolves credentials from its deployment environment.
+      VOS_APPSTORE_URL:
+        required: false
+      VOS_CONSOLE_USERNAME:
+        required: false
+      VOS_CONSOLE_PASSWORD:
+        required: false
 
 permissions:
   contents: write
@@ -24,6 +27,9 @@ env:
 
 jobs:
   release:
+    outputs:
+      store_version: ${{ steps.store_version.outputs.version }}
+      publish_store: ${{ steps.store_version.outputs.publish }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -100,25 +106,32 @@ jobs:
           printf '\n%s\n' 'OpenChamber for VOS (pull.tar) and ViviChamber for macOS (DMG or ZIP) and Windows x64 (EXE). See the signing reports and SHA256SUMS.txt for desktop downloads.' >> release-notes.md
           echo "旧版桌面用户请从本页手动安装一次新版，之后可恢复自动更新。 Existing desktop users must install this release manually once to trust the new update key." >> release-notes.md
           gh release edit "$tag" --title "$tag" --notes-file release-notes.md
-      - name: Connect to the VOS App Store
-        if: github.ref_name != env.DEFER_STORE_TAG
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-        run: bash ictrek.app/scripts/appstore_tunnel.sh open
-      - name: Publish to the stable VOS channel
-        if: github.ref_name != env.DEFER_STORE_TAG
-        run: |
-          set -euo pipefail
-          curl -fsS --max-time 300 -F "package=@ictrek.app/dist/openchamber_${PACKAGE_VERSION}_pull.tar" \
-            -F force=true -F channel=stable http://127.0.0.1:18899/api/appstore/apps |
-            python3 -c 'import json,sys; p=json.load(sys.stdin); d=p.get("data") or {}; sys.exit(0 if p.get("code")==0 and d.get("channel")=="stable" and d.get("version")==sys.argv[1] else "VOS App Store did not confirm the stable release")' "$PACKAGE_VERSION"
       - name: Publish the shared GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "v$PACKAGE_VERSION" --draft=false --latest
-      - name: Close VOS App Store connection
-        if: always() && github.ref_name != env.DEFER_STORE_TAG
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-        run: bash ictrek.app/scripts/appstore_tunnel.sh close
+      - name: Pass the release version to the store
+        id: store_version
+        if: github.ref_name != env.DEFER_STORE_TAG
+        run: |
+          version="$PACKAGE_VERSION"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+  appstore:
+    needs: release
+    if: needs.release.outputs.publish_store == 'true'
+    environment: vos-appstore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Verify and publish the GitHub package to apps-prod
+        uses: ictrektech/V-Scheduler/.github/actions/publish-vos@46f05dea5388406be604d2262d23546bf79807d1
+        with:
+          app-id: com.ictrek.openchamber
+          version: ${{ needs.release.outputs.store_version }}
+          store-url: ${{ secrets.VOS_APPSTORE_URL }}
+          username: ${{ secrets.VOS_CONSOLE_USERNAME }}
+          password: ${{ secrets.VOS_CONSOLE_PASSWORD }}

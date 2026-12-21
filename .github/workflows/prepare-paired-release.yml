@@ -131,5 +131,3 @@ jobs:
     secrets:
       FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
       FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
-      APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-      APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
