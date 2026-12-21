@@ -81,11 +81,12 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       builtin('archive', t('sessions.sidebar.nav.archive'), isArchiveOpen, (open) => ui().setArchivePageOpen(open), 'open_archive'),
       builtin('stats', t('usageStats.openAction'), isUsageOpen, (open) => ui().setUsageStatsPageOpen(open)),
     );
-    if (!remote && isDesktopLocalOriginActive()) {
+    const mail = (globalThis as { viviOpenMail?: (locale: string) => void }).viviOpenMail;
+    if (!remote && (mail || isDesktopLocalOriginActive())) {
       pages.push({
         id: 'openmail', label: t('sessions.sidebar.nav.mail'), icon: 'mail',
         iconSrc: null, open: false, shortcut: null,
-        toggle: () => void invokeDesktop('desktop_vos_settings', { action: 'openmail', locale })
+        toggle: () => mail ? mail(locale) : void invokeDesktop('desktop_vos_settings', { action: 'openmail', locale })
           .catch((error) => window.alert(String(error))),
       });
     }

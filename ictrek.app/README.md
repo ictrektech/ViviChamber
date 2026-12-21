@@ -37,3 +37,9 @@ Use `ictrek.app/scripts/update_version.sh --desktop-only` after reviewing deskto
 After the GitHub release, the separate `appstore` job uses V-Scheduler's pinned publisher. Restrict the `vos-appstore` environment to the trusted release branch and this app's trigger tags. Set the direct asset manager origin `VOS_APPSTORE_URL` (scheme, host and port only) and the Console login `VOS_CONSOLE_USERNAME` and `VOS_CONSOLE_PASSWORD` in that environment.
 
 The job verifies the GitHub digest and manifest ID `com.ictrek.openchamber`, publishes to `apps-prod` on `stable` via OIDC, then checks the version and downloaded bytes. If publication fails, check the store before retrying only the failed job. Existing versions are never overwritten.
+
+## OpenMail on VOS
+
+Open Mail in the left sidebar. The web client and chat skill use the signed-in VOS account. The service stores mail separately from the agent home in /data/openmail. Back up the complete protected directory, including the account key. See the in-app guide for the internal routes. The image excludes the two desktop control engines.
+
+Build with the reviewed VAI modules/OpenMail checkout matching scripts/openmail/revision. On standalone build hosts set OPENMAIL_SOURCE to that synchronized checkout before running build_image.sh. Build both service architectures after changing the mail UI or service. Run ictrek.app/scripts/check-openmail.mjs mounted beside vos/openmail.mjs in the image, from the distribution root with an empty, temporary /data mount.

@@ -1,5 +1,6 @@
 (() => {
   const base = "/app/com.ictrek.openchamber/";
+  /* VOS_MAIL */
   if (window.parent !== window && new URLSearchParams(location.search).get("embedded") === "1") {
     try {
       const workspace = window.parent;

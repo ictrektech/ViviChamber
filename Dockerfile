@@ -89,6 +89,15 @@ COPY --from=builder /app/packages/sdk/dist ./packages/sdk/dist
 COPY --from=builder /app/packages/web/build ./packages/web/build
 COPY --from=builder /app/packages/web/dist ./packages/web/dist
 
+FROM node:24.14.0-bookworm AS vos-mail
+WORKDIR /mail
+COPY --from=openmail-src /apps/desktop/ /source/apps/desktop/
+COPY --from=openmail-src /LICENSE /source/LICENSE
+COPY scripts/openmail/ ./
+COPY ictrek.app/openmail/ ./
+RUN python3 build.py /source vos "$(node -p process.arch)" && cp /usr/local/bin/node runtime/node \
+    && rm -rf runtime/out/preload && test -s runtime/out/renderer/index.html
+
 FROM runtime AS vos
 USER root
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
@@ -101,6 +110,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
   && /usr/local/office-python/bin/python -m pip install --no-cache-dir --no-deps python-pptx==1.0.2 \
   && mv /home/openchamber /usr/local/lib/openchamber
 WORKDIR /usr/local/lib/openchamber
+COPY --from=vos-mail /mail/runtime /usr/local/lib/openchamber/openmail
 COPY ictrek.app/runtime ./vos
 COPY ictrek.app/src/README.*.md ./vos/
 RUN mv vos/skills vos-skills \

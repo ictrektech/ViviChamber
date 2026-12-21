@@ -1,3 +1,4 @@
+import { mailGateway } from './openmail.mjs';
 import { isString } from "./json-types.mjs";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -70,7 +71,10 @@ const bootstrap = `<!doctype html><meta charset="utf-8"><title>OpenChamber</titl
   document.getElementById("status").textContent = "Open OpenChamber from VOS / 请从 VOS 打开 OpenChamber";
 });</script>`;
 const browserStorage = await readFile(new URL("./browser-storage.js", import.meta.url));
-const bridge = await readFile(new URL("./bridge.js", import.meta.url));
+const mail = mailGateway({distribution,sessionFor,browserOriginAllowed,json});
+const mailSidebar = await readFile(new URL("./openmail-sidebar.js", import.meta.url),"utf8");
+const bridge = (await readFile(new URL("./bridge.js", import.meta.url),"utf8"))
+  .replace("/* VOS_MAIL */", () => mailSidebar);
 const guides = Object.fromEntries(await Promise.all(["zh-CN", "en"].map(async lang => [
   lang, await readFile(new URL(`./README.${lang}.md`, import.meta.url)),
 ])));
@@ -339,6 +343,7 @@ const web = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (!url.pathname.startsWith(base)) return json(res, 404, { error: "not_found" });
     const path = decodeURIComponent(url.pathname.slice(base.length));
+    if (path.startsWith("_vos/mail/")) return await mail(req,res,path);
     if (req.method === "GET" && path === "_vos/health") return json(res, 200, { status: "ok" });
     if (req.method === "POST" && path === "_vos/session") return await login(req, res);
     if (req.method === "DELETE" && path === "_vos/session") {
@@ -596,6 +601,10 @@ const capabilities = createServer(async (req, res) => {
   try {
     const key = req.headers.authorization?.replace(/^Bearer /, "") ?? req.headers["x-api-key"];
     const runtime = [...tenants.values()].find(tenant => tenant.key === key);
+    if (req.url === "/openmail") {
+      if (!runtime || !upstreamSession(runtime)) return json(res,401,{error:"vos_session_required"});
+      return await mail(req,res,"_vos/mail/rpc",runtime.record);
+    }
     if (!runtime) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/im-bot/config") {

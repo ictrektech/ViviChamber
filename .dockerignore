@@ -25,3 +25,8 @@ workspaces
 packages/desktop/src-tauri
 packages/desktop/target
 packages/intellij
+scripts/miniskydive
+mini-source
+freefall-source
+openmail-source
+scripts/openmail/runtime

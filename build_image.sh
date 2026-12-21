@@ -28,7 +28,9 @@ if [[ "$mode" == --publish-existing ]]; then
   actual="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
   [[ "$actual" == "$platform" ]] || { echo "Tested image does not match $platform" >&2; exit 1; }
 else
-  docker buildx build --platform "$platform" --load --provenance=false --sbom=false \
+  mail_source="${OPENMAIL_SOURCE:-$root/../../modules/OpenMail}"
+  [[ -s "$mail_source/apps/desktop/package-lock.json" ]] || { echo "Missing pinned OpenMail source" >&2; exit 1; }
+  docker buildx build --build-context openmail-src="$mail_source" --platform "$platform" --load --provenance=false --sbom=false \
     --build-arg "BUN_CONFIG_REGISTRY=${NPM_REGISTRY:-https://registry.npmjs.org}" \
     --build-arg OPENCHAMBER_WEB_BASE=/app/com.ictrek.openchamber/ \
     --target vos -f "$root/Dockerfile" -t "$image" "$root"
