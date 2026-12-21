@@ -84,6 +84,8 @@
         "main.mjs",
         "preload.cjs",
         "browser-panel-preload.cjs",
+        "vivi-vos-hosts-preload.cjs",
+        "vivi-vos-hosts-ui.js",
         "tray.mjs",
         "ssh-manager.mjs",
         "opencode-cwd.mjs",

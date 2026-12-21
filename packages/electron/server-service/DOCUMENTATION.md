@@ -253,3 +253,7 @@ Memory). On the packaged arm64 build with a window open, 60 s idle, the app as
 a whole read 478 MiB with the server in main and 482 MiB with the service in one
 run, 525 against 471 in another, the GPU helper alone moving by 47 MiB between
 them: main fell from about 120 to 73 MiB and the service read 84 MiB.
+
+## MiniSkydive
+
+The authenticated control channel resolves configured vision providers from the active OpenCode credential source. The desktop main process retains the keys. Only model IDs and labels cross the sandboxed panel IPC. An unavailable service returns no linked direct providers.

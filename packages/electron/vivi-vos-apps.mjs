@@ -1,7 +1,7 @@
 const appIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,149}$/;
 const releasePattern = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,149}$/;
 
-export function vosAppId(value) {
+function vosAppId(value) {
   if (typeof value !== 'string' || !appIdPattern.test(value)) throw new Error('Invalid VOS app ID.');
   return value;
 }

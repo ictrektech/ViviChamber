@@ -14,9 +14,9 @@ const paths = {
   'vos-diagnostics': 'diagnostics',
 } as const;
 
-type VosPage = keyof typeof paths | 'vos-hosts' | 'computer-use';
+type VosPage = keyof typeof paths | 'vos-hosts' | 'computer-use' | 'miniskydive';
 
-function DesktopVosPage({ title }: { title: string }) {
+function DesktopVosPage({ title, mini }: { title: string; mini: boolean }) {
   const { t, locale } = useI18n();
   const theme = useOptionalThemeSystem()?.currentTheme.metadata.variant ?? 'light';
   const pane = useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ function DesktopVosPage({ title }: { title: string }) {
     const id = crypto.randomUUID();
     const update = () => {
       const { x, y, width, height } = node.getBoundingClientRect();
-      void invokeDesktop('desktop_vos_settings', {action:'layout', id, locale, theme, bounds:{x,y,width,height}})
+      void invokeDesktop('desktop_vos_settings', {action:'layout', mini, id, locale, theme, bounds:{x,y,width,height}})
         .catch(() => { if (active) setFailed(true); });
     };
     const observer = new ResizeObserver(update);
@@ -43,9 +43,9 @@ function DesktopVosPage({ title }: { title: string }) {
       document.removeEventListener('transitionend', update, true);
       void invokeDesktop('desktop_vos_settings', {action:'detach',id}).catch(() => {});
     };
-  }, [locale,theme]);
+  }, [locale,theme,mini]);
   return <SettingsPageLayout title={title} fillHeight className="min-h-0">
-    {failed && <p role="alert">{t('settings.page.vosHosts.error')}</p>}
+    {failed && <p role="alert">{t('settings.page.desktopPanel.error')}</p>}
     <div ref={pane} data-vos-host-pane className="min-h-0 w-full flex-1" />
   </SettingsPageLayout>;
 }
@@ -58,8 +58,8 @@ export function VosSettingsPage({ page, onClose }: { page: VosPage; onClose?: ()
   const base = window.__OPENCHAMBER_VOS_BASE__;
   if (page === 'computer-use') return !base && isDesktopLocalOriginActive() ? <ComputerUsePage /> : null;
   if (!base && isDesktopLocalOriginActive() && page === 'im-bot') return <LocalBots title={title} onClose={onClose} />;
-  if (!base && isDesktopLocalOriginActive() && page === 'vos-hosts') return <DesktopVosPage title={title} />;
-  if (!base || page === 'vos-hosts') return null;
+  if (!base && isDesktopLocalOriginActive() && (page === 'vos-hosts' || page === 'miniskydive')) return <DesktopVosPage title={title} mini={page === 'miniskydive'} />;
+  if (!base || page === 'vos-hosts' || page === 'miniskydive') return null;
 
   return (
     <SettingsPageLayout title={title} fillHeight className="min-h-0">

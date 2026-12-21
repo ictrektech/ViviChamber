@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 export const workspaceApp = 'com.ictrek.openchamber';
-export const workspacePath = '/app/' + workspaceApp + '/';
 const callback = 'https://app.vos-platform.internal/callback';
 
 function port(value, fallback) {

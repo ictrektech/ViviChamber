@@ -286,6 +286,7 @@ export const createDesktopServerService = ({
       return current.getQuitRiskStatus();
     },
     getUpdateIdleStatus: () => (current ? current.getUpdateIdleStatus() : Promise.resolve({ state: 'unknown' })),
+    miniProviders: () => current ? current.miniProviders() : Promise.resolve({}),
     getManagedOpenCodePreflight: () => (current ? current.getManagedOpenCodePreflight() : Promise.resolve(false)),
     mintOutsideFileGrant: async (filePath, scopes) => {
       if (!current) throw new Error('the OpenChamber server is restarting');

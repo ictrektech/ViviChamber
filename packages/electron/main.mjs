@@ -3456,7 +3456,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       if (command === 'desktop_computer_use' && ['policy','prompt','running'].includes(args.action)) {
         return chatPolicy.update(senderWebContents,args);
       }
-      return command === 'desktop_computer_use' ? computerUseSettings(args.action) : desktopVosSettings(browserWindow, args);
+      return command === 'desktop_computer_use' ? computerUseSettings(args.action) : desktopVosSettings(browserWindow, args, state.serverHandle);
     case 'desktop_collect_local_diagnostics':
       {
         const ssh = collectSshBufferDiagnostics(sshManager.diagnosticLogSnapshots());

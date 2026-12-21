@@ -18,6 +18,7 @@ const SETTINGS_PAGE_TITLE_KEYS = {
   'skills.catalog': 'settings.page.skillsCatalog.title',
   git: 'settings.page.git.title',
   integrations: 'settings.page.integrations.title',
+  'miniskydive': 'settings.mini.title',
   'computer-use': 'settings.cua.title',
   'im-bot': 'settings.page.imBot.title',
   'vos-hosts': 'settings.page.vosHosts.title',

@@ -13,7 +13,7 @@ const adapters = {
 };
 const maxBytes = 16 * 1024 * 1024;
 
-export function vosChatProviders(host, catalog, origin, key) {
+function vosChatProviders(host, catalog, origin, key) {
   const providers = {};
   const models = schedulerModels(catalog);
   for (const [adapterId, adapter] of Object.entries(adapters)) {

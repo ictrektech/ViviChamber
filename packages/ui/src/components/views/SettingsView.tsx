@@ -579,7 +579,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         return <GitPage />;
       case 'integrations':
         return <IntegrationsPage />;
-      case 'computer-use':
+      case 'miniskydive': case 'computer-use':
       case 'vos-hosts':
       case 'im-bot':
       case 'vos-guide':

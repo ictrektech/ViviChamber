@@ -130,6 +130,7 @@ const handlers = {
     count: handle ? await handle.getWorkingSessions() : null,
     survivesRelaunch: await keepsRunningWithoutWindow() && launchKeyFor(launch.settingsPath, resolveLocalServerConfig(readSettings(), { isNetworkAccessBlocked })) === info().launchKey,
   }),
+  miniProviders: async () => (await import('../vivi-mini-providers.mjs')).miniProviders(),
   getManagedOpenCodePreflight: () => (handle ? handle.getManagedOpenCodePreflight() : false),
   getOpenCodeProcessInfo: () => handle?.getOpenCodeProcessInfo() ?? null,
   takeNotificationClick: ({ id }) => {
