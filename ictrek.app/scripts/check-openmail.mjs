@@ -16,7 +16,7 @@ async function request(user,input,{agent=false,trusted=true,path='rpc',method='P
   const req = Object.assign(Readable.from(input?[Buffer.from(JSON.stringify(input))]:[]),{
     user,trusted,method,url:base+path,headers:{'content-type':'application/json'}
   })
-  const res = {body:'',writeHead(status){this.status=status},write(b){this.body+=b},end(){}}
+  const res = {body:'',writeHead(status){this.status=status},write(b){this.body+=Buffer.from(b).toString()},end(){}}
   await mail(req,res,'_vos/mail/'+path,agent?user:null)
   return res
 }
