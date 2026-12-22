@@ -114,3 +114,30 @@ test('without the overview feature there is no Overview row', async () => {
     await restoreDom();
   }
 });
+
+test('Mail alone is pressed over Stats and Back restores Stats', async () => {
+  const restoreDom = installDom();
+  const { useUIStore } = await import('@/stores/useUIStore');
+  const initial = useUIStore.getState();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'viviOpenMail');
+  const show = (visible: boolean) => {
+    document.documentElement.toggleAttribute('data-vivi-mail-open', visible);
+    window.dispatchEvent(new Event('vivi-mail-change'));
+  };
+  Object.defineProperty(globalThis, 'viviOpenMail', { configurable: true, value: () => show(true) });
+  const { root, row } = await renderPages();
+  try {
+    await act(async () => { row('Stats')!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-vivi-mail]')!.click(); });
+    expect(row('Stats')!.getAttribute('aria-pressed')).toBe('false');
+    expect(document.querySelector('[data-vivi-mail]')!.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => show(false));
+    expect(row('Stats')!.getAttribute('aria-pressed')).toBe('true');
+  } finally {
+    await act(async () => root.unmount());
+    if (previous) Object.defineProperty(globalThis, 'viviOpenMail', previous);
+    else Reflect.deleteProperty(globalThis, 'viviOpenMail');
+    useUIStore.setState(initial);
+    await restoreDom();
+  }
+});

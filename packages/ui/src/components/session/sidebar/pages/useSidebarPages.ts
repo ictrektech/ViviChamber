@@ -35,6 +35,27 @@ export type SidebarPage = {
   shortcut: ShortcutActionId | null;
 };
 
+function subscribeMail(notify: () => void) {
+  window.addEventListener('vivi-mail-change', notify);
+  const unsubscribe = useUIStore.subscribe((state, previous) => {
+    if (mailVisible() && (
+      state.isOverviewOpen !== previous.isOverviewOpen ||
+      state.isSourceBoardOpen !== previous.isSourceBoardOpen ||
+      state.isScheduledTasksDialogOpen !== previous.isScheduledTasksDialogOpen ||
+      state.isArchivePageOpen !== previous.isArchivePageOpen ||
+      state.isUsageStatsPageOpen !== previous.isUsageStatsPageOpen ||
+      state.isIntegrationsCatalogOpen !== previous.isIntegrationsCatalogOpen ||
+      state.openGuestPageId !== previous.openGuestPageId
+    )) window.dispatchEvent(new Event('vivi-mail-dismiss'));
+  });
+  return () => {
+    unsubscribe();
+    window.removeEventListener('vivi-mail-change', notify);
+  };
+}
+
+const mailVisible = () => document.documentElement.hasAttribute('data-vivi-mail-open');
+
 export const useSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
   const pages = useArrangedSidebarPages(enabled);
   const hiddenPages = useSessionDisplayStore((state) => state.hiddenPages);
@@ -54,6 +75,7 @@ export const useArrangedSidebarPages = (enabled: boolean): readonly SidebarPage[
 const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
   const { t, locale } = useI18n();
   const remote = useDesktopRemoteHostActive();
+  const mailOpen = React.useSyncExternalStore(subscribeMail, mailVisible, () => false);
   const overviewAvailable = useUIStore((state) => state.overviewFeatureAvailable);
   const isOverviewOpen = useUIStore((state) => state.isOverviewOpen);
   const isSourceBoardOpen = useUIStore((state) => state.isSourceBoardOpen);
@@ -69,7 +91,7 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
     if (!enabled) return [];
     const ui = useUIStore.getState;
     const builtin = (id: BuiltinPageId, label: string, open: boolean, set: (open: boolean) => void, shortcut: ShortcutActionId | null = null): SidebarPage => (
-      { id, label, icon: builtinPageIcon(id), iconSrc: null, open, toggle: () => set(!open), shortcut }
+      { id, label, icon: builtinPageIcon(id), iconSrc: null, open: !mailOpen && open, toggle: () => set(mailOpen || !open), shortcut }
     );
     const pages: SidebarPage[] = [];
     if (overviewAvailable) {
@@ -85,7 +107,7 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
     if (!remote && (mail || isDesktopLocalOriginActive())) {
       pages.push({
         id: 'openmail', label: t('sessions.sidebar.nav.mail'), icon: 'mail',
-        iconSrc: null, open: false, shortcut: null,
+        iconSrc: null, open: mailOpen, shortcut: null,
         toggle: () => mail ? mail(locale) : void invokeDesktop('desktop_vos_settings', { action: 'openmail', locale })
           .catch((error) => window.alert(String(error))),
       });
@@ -94,7 +116,7 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       pages.push(builtin('integrations', t('integrationsCatalog.sidebar.open'), isIntegrationsCatalogOpen, (open) => ui().setIntegrationsCatalogOpen(open)));
     }
     for (const guest of guestPages) {
-      const open = openGuestPageId === guest.id;
+      const open = !mailOpen && openGuestPageId === guest.id;
       pages.push({
         id: `guest:${guest.id}`,
         label: guest.pageTitle ?? guest.name,
@@ -106,5 +128,5 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       });
     }
     return pages;
-  }, [enabled, locale, remote, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
+  }, [enabled, locale, mailOpen, remote, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
 };
