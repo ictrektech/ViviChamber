@@ -1,5 +1,11 @@
   // The host owns this dialog so closing Mail keeps the current chat intact.
-  let mailDialog, mailFrame;
+  let mailDialog, mailFrame, pendingCalendar;
+  window.addEventListener('message', event=>{
+    if(event.origin!==location.origin||event.source!==mailFrame?.contentWindow||event.data?.type!=='vivi-mail-ready')return;
+    mailFrame.dataset.ready='true';
+    if(pendingCalendar)mailFrame.contentWindow.postMessage({type:'vivi-calendar',task:pendingCalendar},location.origin);
+    pendingCalendar=null;
+  });
   window.viviOpenMail = function (locale) {
     const lang = String(locale).startsWith("zh") ? "zh-CN" : "en";
     if (!mailDialog) {
@@ -10,11 +16,11 @@
       close.style.cssText = "display:block;text-align:left;padding:0 14px;height:36px;cursor:pointer;width:100%;font:14px system-ui";
       close.onclick = () => mailDialog.close();
       mailFrame = document.createElement("iframe");
-      mailFrame.title = "OpenMail";
+      mailFrame.title = "Vivi Mail";
       mailFrame.style.cssText = "display:block;border:0;width:100%;height:calc(100% - 36px)";
       mailDialog.append(close,mailFrame);
       document.body.append(mailDialog);
-      mailDialog.onclose = () => { mailDialog.remove(); mailDialog = mailFrame = null; };
+      mailDialog.onclose = () => { pendingCalendar=null; mailDialog.remove(); mailDialog = mailFrame = null; };
       mailFrame.src = base + "_vos/mail/?lang=" + lang;
     }
     mailDialog.firstChild.textContent = lang==="zh-CN"?"← 返回聊天":"← Back to chat";
@@ -22,6 +28,12 @@
     if (!mailDialog.open) mailDialog.showModal();
   };
 
+  window.viviImportCalendar = function(locale,task) {
+
+    window.viviOpenMail(locale);
+    const post=()=>mailFrame?.contentWindow?.postMessage({type:'vivi-calendar',task},location.origin);
+    if(mailFrame.dataset.ready)post();else pendingCalendar=task;
+  };
   let mailNotice;
   async function updateMailNotice() {
     if (document.hidden) return;

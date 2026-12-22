@@ -36,9 +36,10 @@ async function loadMail() {
   mailModule.updateLocale(mailLocale);
   return mailModule;
 }
-export async function showOpenMail(locale) {
+async function showOpenMail(locale, task) {
   if (isNetworkAccessBlocked()) throw new Error('Network access disabled');
   if (typeof locale === 'string') mailLocale = locale;
+  if (task) return (await loadMail()).importCalendar(mailLocale, task);
   return (await loadMail()).show(mailLocale);
 }
 let ssh;
@@ -361,8 +362,8 @@ export function updateControlLocale(locale) {
   controlModule?.updateLocale(locale);
 }
 
-export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini}, handle) {
-  if (action === 'openmail') return showOpenMail(locale);
+export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini, task}, handle) {
+  if (action === 'openmail') return showOpenMail(locale, task);
   const current = panes.get(owner);
   if (action === 'detach') {
     if (current?.id === id) current.close();

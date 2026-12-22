@@ -150,16 +150,16 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          repository: Rodgervvv/OpenMail
+          repository: citrusmail/citrusmail
           ref: ${{ env.MAIL_REV }}
-          path: openmail-source
+          path: citrusmail-source
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
-      - name: Build embedded OpenMail
-        run: python scripts/openmail/build.py openmail-source packages/electron ${{ matrix.arch }}
+      - name: Build embedded CitrusMail
+        run: python scripts/openmail/build.py citrusmail-source packages/electron ${{ matrix.arch }}
       - name: Freeze MiniSkydive for the target desktop
         run: python scripts/miniskydive/build.py mini-source freefall-source
       - name: Build desktop runtime and bundle OpenCode

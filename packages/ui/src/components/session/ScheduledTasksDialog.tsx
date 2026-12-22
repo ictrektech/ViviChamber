@@ -19,6 +19,7 @@ import { openSessionFromRoute } from '@/lib/router/openSessionFromRoute';
 import { PROJECT_ICON_MAP, resolveProjectColor, ProjectIconImage } from '@/lib/projectMeta';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { cn, formatDirectoryName } from '@/lib/utils';
+import { ScheduledTaskActions } from './ScheduledTaskActions';
 import { useI18n } from '@/lib/i18n';
 import type { ProjectEntry } from '@/lib/api/types';
 import {
@@ -694,14 +695,13 @@ export function ScheduledTasksView({ layout, onLeave }: {
                         <Icon name="chat-1" className="h-4 w-4" /> {t('sessions.scheduledTasks.dialog.actions.openSession')}
                       </Button>
                     ) : null}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleRunNow(task)}
+                    <ScheduledTaskActions
                       disabled={isBusy}
-                    >
-                      <Icon name="play" className="h-4 w-4" /> {t('sessions.scheduledTasks.dialog.actions.runNow')}
-                    </Button>
+                      onRun={() => void handleRunNow(task)}
+                      id={task.id}
+                      title={task.name}
+                      at={task.enabled ? nextAt : undefined}
+                    />
                     <Button
                       variant="outline"
                       size="sm"

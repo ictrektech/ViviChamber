@@ -1,12 +1,13 @@
 // VOS gateway. Only authenticated UI sessions may answer an Agent prompt.
 import { fork } from 'node:child_process';
-import { mkdir, chown, readFile } from 'node:fs/promises';
+import { mkdir, chown } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export function mailGateway({ distribution, sessionFor, browserOriginAllowed, json }) {
   const root = join(distribution, 'openmail');
   const processes = new Map();
+  const base = '/app/com.ictrek.'+(distribution.endsWith('zcode')?'zcode':'openchamber')+'/_vos/mail/';
   async function open(uid) {
     if (!Number.isSafeInteger(uid) || uid < 20000 || uid >= 65536) throw Error('Invalid user');
     const home = join('/data/openmail', String(uid));
@@ -15,9 +16,9 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
     await mkdir('/data/openmail', {recursive:true,mode:0o711});
     await mkdir(home, {recursive:true,mode:0o700});
     await chown(home, owner, owner);
-    const child = fork(join(root, 'out/main/index.js'), [], {
+    const child = fork(join(root, 'service.mjs'), [], {
       execPath:join(root,'node'), uid:owner,gid:owner, cwd:home,execArgv:[],
-      env:{HOME:home,LANG:'C.UTF-8',NODE_ENV:'production'},
+      env:{NUXT_APP_BASE_URL:base,HOME:home,LANG:'C.UTF-8',NODE_ENV:'production'},
       stdio:['ignore','ignore','ignore','ipc'],
     });
     const pending = new Map();
@@ -30,7 +31,17 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
     child.on('error', finish);
     child.once('exit',finish);
     child.on('message',({id,...result})=>pending.get(id)?.(result));
-    return (input)=>new Promise(resolve=>{
+    const endpoint=await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>{child.kill();reject(Error('startup_timeout'));},45000);
+      child.once('exit',()=>{clearTimeout(timeout);reject(Error('startup_failed'));});
+      child.once('message',data=>{clearTimeout(timeout);if(data.ready)resolve(data);else reject(Error('invalid_start'));});
+    });
+    const touch=()=>{
+      clearTimeout(idle);
+      idle=setTimeout(()=>child.kill(),30*60*1000);
+    };
+    touch();
+    const call=(input)=>new Promise(resolve=>{
       const id = randomUUID();
       if (input.name!=='mail:preview' || !idle) {
         clearTimeout(idle);
@@ -40,6 +51,7 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
       pending.set(id,result=>{clearTimeout(timer);pending.delete(id);resolve(result)});
       child.send({id,input},err=>{if(err)pending.get(id)?.({error:'service_unavailable'})});
     });
+    return Object.assign(call,{endpoint,touch});
   }
   return async function mail(req,res,path,agentRecord) {
     const record = agentRecord || sessionFor(req)?.record;
@@ -50,37 +62,39 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
       const {value} = await call({name:'mail:preview'});
       return json(res,200,{phase:value?.phase??null});
     }
-    if (!agentRecord && req.method==='GET') {
-      const file = path.slice('_vos/mail/'.length) || 'index.html';
-      const type={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf'}[file.split('.').at(-1)];
-      if (!type || !/^(?:assets\/)?[a-zA-Z0-9._-]+$/.test(file)) return json(res,404,{error:'not_found'});
-      const bytes = await readFile(join(root,'out/renderer',file)).catch(()=>null);
-      if (!bytes) return json(res,404,{error:'not_found'});
-      res.writeHead(200,{'content-type':type,'cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"frame-ancestors 'self'; object-src 'none'; base-uri 'none'"});
-      return res.end(bytes);
-    }
-    if (req.method!=='POST' || path!=='_vos/mail/rpc') return json(res,405,{error:'post_required'});
-    if (req.headers['content-type']!=='application/json' || (!agentRecord && !browserOriginAllowed(req)))
+    const {uid}=record;
+    if(!agentRecord && !['GET','HEAD'].includes(req.method) && !browserOriginAllowed(req))
       return json(res,403,{error:'denied'});
     const chunks=[];
     let length=0;
-    for await (const b of req) {
-      if ((length+=b.length)>1048576) return json(res,413,{error:'too_large'});
+    for await(const b of req) {
+      if((length+=b.length)>(agentRecord?24117248:41943040))return json(res,413,{error:'too_large'});
       chunks.push(b);
     }
-    let value;
-    try {value=JSON.parse(Buffer.concat(chunks).toString())}
-    catch {return json(res,400,{error:'invalid_json'})}
-    if (!value || typeof value!=='object' || (!agentRecord && typeof value.name!=='string'))
-      return json(res,400,{error:'invalid_request'});
-    const {uid}=record;
-    if (!processes.has(uid)) processes.set(uid,open(uid).catch(err=>{processes.delete(uid);throw err}));
-    const request = await processes.get(uid);
-    const active = ()=>agentRecord || sessionFor(req)?.record.uid===uid;
-    if (!active()) return json(res,401,{error:'vos_session_required'});
-    const result=await request(agentRecord ? {agent:value} : {name:value.name,args:value.args});
-    if (!active()) return json(res,401,{error:'vos_session_required'});
-    if (result.error) return json(res, ['timeout','operation_failed','service_unavailable'].includes(result.error)?502:400,result);
-    return json(res,200,agentRecord?result.value:result);
+    if(!processes.has(uid))processes.set(uid,open(uid).catch(err=>{processes.delete(uid);throw err}));
+    const call=await processes.get(uid);
+    const active=()=>agentRecord||sessionFor(req)?.record.uid===uid;
+    if(!active())return json(res,401,{error:'vos_session_required'});
+    const body=Buffer.concat(chunks)
+    if(agentRecord){
+      let agent;
+      try {agent=JSON.parse(body.toString())}catch{return json(res,400,{error:'invalid_json'})}
+      const result=await call({agent});
+      return json(res,result.error?400:200,result.error?result:result.value);
+    }
+    call.touch();
+    const {origin,token}=call.endpoint;
+    const url=new URL(req.url,origin);
+    if(url.origin!==origin||!url.pathname.startsWith(base))return json(res,404,{error:'not_found'});
+    const headers={'x-vivi-key':token,origin,'sec-fetch-site':'same-origin',accept:req.headers.accept||'*/*'};
+    for(const name of ['content-type','x-timezone','accept-language'])if(req.headers[name])headers[name]=req.headers[name];
+    const upstream=await fetch(url,{method:req.method,headers,body:length?body:undefined,redirect:'manual'});
+    if(!active())return json(res,401,{error:'vos_session_required'});
+    const response={'cache-control':'private, no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN'};
+    for(const key of ['content-type','content-disposition','content-security-policy','referrer-policy'])
+      if(upstream.headers.has(key))response[key]=upstream.headers.get(key);
+    res.writeHead(upstream.status,response);
+    if(upstream.body)for await(const chunk of upstream.body)res.write(chunk);
+    res.end();
   };
 }

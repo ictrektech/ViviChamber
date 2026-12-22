@@ -160,6 +160,12 @@ GET _vos/help?lang=zh-CN 或 ?lang=en 在应用内打开本文档。
 
 登录 VOS 后在左侧点击「邮箱」。用完整邮箱地址添加账户，收件箱、搜索、写信和账户设置在同一窗口内。ictrek.com 自动使用阿里企业邮的 imap.qiye.aliyun.com:993 和 smtp.qiye.aliyun.com:465，均启用 TLS。登录失败时检查客户端访问权限与授权码。授权码只在邮箱中输入。窗口跟随应用的中文或英文设置。返回聊天后可以说「查找今天的报价并起草回复，先不要发送」。点击提示进入邮箱，检查每次草稿更新。未配置时点击「添加邮箱账户」或「检查账户」，填写地址、登录名和授权码。每次确认发送前都要选择发件账户，即使只配置了一个邮箱。确认前仔细核对收件人和正文。关闭会话后请重新登录。每个 VOS 用户的数据独立存储，桌面账户不会自动复制到 VOS。
 
+邮箱使用 CitrusMail。首次使用请重新登录，旧客户端的本地账户和草稿不会自动迁移。在邮箱账户设置中填写服务商提供的 CalDAV 和 CardDAV 地址，即可在聊天中管理日程和联系人。没有对应服务时，不能同步服务商的日历或通讯录。
+
+打开已启用的计划任务，选择「导入邮箱日历」，核对邮箱、日历和时间后确认。仅写入任务名称和下次执行时间，时长 30 分钟。同一任务再次导入同一日历会更新该日程。改动及停用任务后不会自动同步或删除日程。
+
 ### 邮箱接口
 
-在邮箱设置的「外观」中查看说明。网页在当前应用下向 POST /app/com.ictrek.openchamber/_vos/mail/rpc 发送 application/json，使用当前登录 Cookie 和同源 Origin，正文上限 1 MiB。必填 name 为操作名，args 为可省略的位置参数数组（默认 []）。例如 {"name":"accounts:list"} 返回 {"value":[]} 或当前账户列表。GET /app/com.ictrek.openchamber/_vos/mail/status 返回 phase（无活动时为 null，其他值为 setup、writing、review、approval、credentials、sending、sent、cancelled、failed）。这两个路由仅供应用内部使用。聊天技能通过受保护的内部 POST /openmail 调用，使用 action 代替 name，help 列出可用操作。accounts:prepareSend 返回 choose_sender 或 configuration_required（add_account 或 repair_account）。draft:update 提交完整草稿并返回 draftId，draft:send 使用最新编号，需在邮箱中确认。未确认的请求在 180 秒后取消。出错时返回 error。400 检查参数或草稿编号，401 重新登录，403 检查来源，405 检查请求方法，413 缩小正文，502 检查服务器连接。发送状态不明时先检查已发送邮件。
+内部操作使用当前用户的 VOS 登录会话。GET /app/com.ictrek.openchamber/_vos/mail/status 返回 phase。POST /app/com.ictrek.openchamber/_vos/mail/vivi-review 接收同源 JSON，最大 32 KiB，字段为 name 与 args。calendar:accounts 返回邮箱地址列表，calendar:targets 传 [邮箱地址] 返回日历列表。calendar:import 传 [邮箱地址,{calendarId,id,title,start,end},timezone]，使用固定任务编号、本地日期时间及 IANA 时区，返回已写入的日程。聊天中使用 openmail 技能，内部授权接口接收 action 和可选的 args，最大 23 MiB。help 列出操作。发送前必须在邮箱中选择账户并确认，审批 180 秒后过期。400 检查参数，401 重新登录，403 检查来源，413 缩小请求。发送状态不明时先检查已发送邮件。
+
+POST /openmail · application/json · {"action":"calendars:list","args":[{"accountId":"me@example.com"}]} · books:list · contacts:list/search/create/update/delete · events:list/create/update/delete

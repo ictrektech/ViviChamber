@@ -11,35 +11,33 @@ const mail = mailGateway({
   browserOriginAllowed:req=>req.trusted,
   json(res,status,data){res.status=status;res.data=data},
 })
-async function request(user,input,{agent=false,trusted=true}={}) {
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(input))]),{
-    user,trusted,method:'POST',headers:{'content-type':'application/json'}
+const base='/app/com.ictrek.'+(distribution.endsWith('zcode')?'zcode':'openchamber')+'/_vos/mail/'
+async function request(user,input,{agent=false,trusted=true,path='rpc',method='POST'}={}) {
+  const req = Object.assign(Readable.from(input?[Buffer.from(JSON.stringify(input))]:[]),{
+    user,trusted,method,url:base+path,headers:{'content-type':'application/json'}
   })
-  const res = {}
-  await mail(req,res,'_vos/mail/rpc',agent?user:null)
+  const res = {body:'',writeHead(status){this.status=status},write(b){this.body+=b},end(){}}
+  await mail(req,res,'_vos/mail/'+path,agent?user:null)
   return res
 }
-const list = {name:'accounts:list'}
-assert.equal((await request(null,list)).status,401)
-assert.equal((await request(alice,list,{trusted:false})).status,403)
-assert.deepEqual((await request(alice,list)).data.value,[])
+assert.equal((await request(null,{})).status,401)
+assert.equal((await request(alice,{},{trusted:false})).status,403)
 const tools=(await request(alice,{action:'help'},{agent:true})).data
-assert(tools.includes('draft:send') && tools.includes('messages:get'))
+for(const tool of ['contacts:create','calendars:list','events:update','draft:send','messages:get'])assert(tools.includes(tool))
+const home=await request(alice,null,{method:'GET',path:''})
+assert.equal(home.status,200)
+assert.match(home.body,/_nuxt/)
+const provider=await request(alice,{email:'qa@ictrek.com'},{path:'api/discover'})
+assert.equal(provider.status,200)
+assert.equal(JSON.parse(provider.body).incoming.host,'imap.qiye.aliyun.com')
 assert.deepEqual((await request(alice,{action:'accounts:prepareSend'},{agent:true})).data,
   {status:'configuration_required',step:'add_account'})
-const decision=request(alice,{action:'accounts:test',args:[{email:'test@ictrek.com'}]},{agent:true})
-const preview = {name:'mail:preview'}
-let prompt
-for(let n=0;n<50 && !prompt;n++) {
-  await new Promise(r=>setTimeout(r,60))
-  prompt=(await request(alice,preview)).data.value
-}
-assert.equal(prompt.imap.host,'imap.qiye.aliyun.com')
-assert.equal(prompt.smtp.port,465)
-assert.equal((await request(bob,preview)).data.value,null)
-await request(alice,{name:'mail:answer',args:[prompt.id,null]})
-assert.equal((await decision).data.status,'cancelled')
+const status=user=>request(user,null,{path:'status',method:'GET'})
+assert.equal((await status(alice)).data.phase,'setup')
+assert.equal((await status(bob)).data.phase,null)
+const calendars=await request(bob,{name:'calendar:accounts'},{path:'vivi-review'})
+assert.deepEqual(JSON.parse(calendars.body),[])
 await access('vos-skills/openmail/SKILL.md')
 for(const path of ['miniskydive','freefall','scripts/miniskydive']) await assert.rejects(access(path),{code:'ENOENT'})
-console.log('OpenMail: accounts, tenant boundaries, approval, provider and VOS packaging passed')
+console.log('Vivi Mail: accounts, tenant boundaries, calendar, provider and VOS packaging passed')
 process.exit(0)

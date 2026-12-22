@@ -278,6 +278,145 @@ async function openStore(host) {
   await search();
 }
 
+function glyph(name) {
+  const paths = {
+    refresh:'M21 4v6h-6m6 0A9 9 0 1 0 20 16',
+    arrow:'m9 5 7 7-7 7', more:'M4 12h.4m7.5 0h.4m7.5 0h.4',
+    host:'M3 3h18v7H3ZM3 14h18v7H3ZM6 6.5h.1M6 17.5h.1',
+    app:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
+    open:'M13 3h8v8m0-8L10 14m-1-9H3v16h16v-6',
+    search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+    plus:'M12 4v16M4 12h16',
+  };
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns,'svg');
+  icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('aria-hidden','true');
+  icon.setAttribute('class','glyph '+name);
+  const path = document.createElementNS(ns,'path');
+  path.setAttribute('d',paths[name]);
+  icon.append(path);
+  return icon;
+}
+const addHost = byId('add-host');
+const expandedHosts = new Set();
+const selectedViews = new Map();
+const hostSheet = byId('host-sheet');
+function labels() {
+  addHost.replaceChildren(glyph('plus'), t('Add host','添加主机'));
+  filter.placeholder = t('Search hosts, apps or models…','搜索主机、应用或模型…');
+  byId('cancel-edit').textContent = t('Cancel','取消');
+  const editing = form.elements.origin.readOnly;
+  byId('add-title').textContent = editing ? t('Edit host','编辑主机') : t('Add host','添加主机');
+  save.textContent = editing ? t('Save','保存') : t('Connect','连接');
+}
+function showEditor() {
+  labels();
+  byId('cancel-edit').hidden = false;
+  byId('form-status').textContent = '';
+  if (!hostSheet.open) hostSheet.showModal();
+  hostSheet.scrollTop = 0;
+  if (form.elements.origin.readOnly) {
+    if (!form.elements.password.required) form.elements.password.placeholder = t('Keep saved password','留空保留已保存的密码');
+    form.elements.name.focus();
+  } else form.elements.origin.focus();
+}
+function closeEditor() {
+  if (hostSheet.open) hostSheet.close();
+  form.elements.password.placeholder = '';
+  for (const group of form.querySelectorAll('details')) group.open = false;
+}
+hostSheet.addEventListener('cancel',event=>{
+  event.preventDefault();
+  if (!save.disabled) resetForm();
+});
+addHost.onclick = () => { resetForm(); showEditor(); };
+filter.parentElement.prepend(glyph('search'));
+labels();
+function iconButton(button,icon) {
+  button.title = button.ariaLabel = button.textContent;
+  button.replaceChildren(glyph(icon));
+  button.classList.add('icon-button');
+  return button;
+}
+function arrangeHost(host,section,current,buttons,query) {
+  const header = element('div',undefined,'host-header');
+  const toggle = element('button',undefined,'host-toggle');
+  const identity = element('span',undefined,'identity');
+  const address = host.origin.replace(/^https?:\/\//,'');
+  identity.append(element('strong',host.name || address),
+    element('small',[host.name && address,host.username].filter(Boolean).join(' · ')));
+  const connected = current?.signedIn && current.online;
+  const stateText = !current ? t('Checking…','检查中…') : connected ? t('Connected','已连接')
+    : current.online ? t('Sign in','待登录') : t('Offline','离线');
+  toggle.append(glyph('arrow'),glyph('host'),identity,element('span',stateText,connected?'state online':'state'));
+  const more = element('details',undefined,'more-actions');
+  const summary = element('summary');
+  summary.ariaLabel = summary.title = t('Manage host','管理主机');
+  summary.append(glyph('more'));
+  more.append(summary,buttons);
+  header.append(toggle,more);
+  const body = element('div',undefined,'host-body');
+  const toolbar = element('div',undefined,'toolbar');
+  body.append(toolbar);
+  if (current?.error) body.append(element('p',current.error,'error'));
+  const panes = Array.from(section.querySelectorAll(':scope > details'));
+  const refreshButton = Array.from(buttons.children).find(button => button.textContent === t('Refresh','刷新'));
+  const reload = iconButton(refreshButton,'refresh');
+  const items = [];
+  for (const pane of panes) {
+    const label = pane.querySelector('summary');
+    const isModel = label.textContent.startsWith('V-Scheduler');
+    const key = isModel ? 'models' : 'apps';
+    const tab = element('button', (isModel ? t('Models','模型') : t('Apps','应用')) + '  ' + pane.querySelectorAll('li').length);
+    const content = element('div');
+    label.remove();
+    content.append(...pane.childNodes);
+    for (const row of content.querySelectorAll('li')) {
+      if (isModel) continue;
+      const text = element('span',row.firstChild.textContent);
+      row.firstChild.replaceWith(glyph('app'),text);
+      const actions = [...row.querySelectorAll('button')];
+      if (actions[0]?.textContent === t('Open','打开')) iconButton(actions.shift(),'open');
+      if (actions.length) {
+        const manage = element('details',undefined,'manage');
+        const trigger = element('summary');
+        trigger.ariaLabel = trigger.title = t('Manage app','管理应用');
+        trigger.append(glyph('more'));
+        const group = element('div',undefined,'actions');
+        group.append(...actions);
+        manage.append(trigger,group);
+        row.append(manage);
+      }
+    }
+    body.append(content);
+    toolbar.append(tab);
+    items.push({key,tab,content});
+    tab.onclick = () => { selectedViews.set(host.id,key); select(key); };
+  }
+  function select(key) {
+    for (const item of items) {
+      item.tab.setAttribute('aria-pressed',String(item.key === key));
+      item.content.hidden = item.key !== key;
+    }
+  }
+  select(items.find(item => item.key === selectedViews.get(host.id))?.key || items[0]?.key);
+  if (!items.length) toolbar.append(element('small',t('No apps or models','暂无应用或模型')));
+  toolbar.append(reload);
+  function setOpen(open) {
+    body.hidden = !open;
+    toggle.setAttribute('aria-expanded',String(open));
+    if (query) return;
+    if (open) expandedHosts.add(host.id);
+    else expandedHosts.delete(host.id);
+  }
+  toggle.onclick = () => setOpen(body.hidden);
+  setOpen(Boolean(query) || expandedHosts.has(host.id));
+  const task = section.querySelector(':scope > p');
+  section.replaceChildren(header,body);
+  if (task) header.after(task);
+}
+
 function render() {
   const query = filter.value.trim().replace(/^@/, '').toLowerCase();
   const matches = (...values) => values.some((value) => String(value || '').toLowerCase().includes(query));
@@ -289,15 +428,11 @@ function render() {
     const models = (current?.models || []).filter((model) => whole || matches(modelName(model), model.qualified, model.id, model.kind));
     if (!whole && apps.length === 0 && models.length === 0) continue;
     const section = element('article', undefined, 'host');
-    section.append(element('h3', [host.name, host.username, host.origin].filter(Boolean).join(' · ')));
-    section.append(element('p', current?.error || (current?.online
-      ? (current.signedIn ? t('Connected', '已连接') : t('Online · sign in to read apps', '在线 · 登录后可读取应用'))
-      : t('Not checked', '未检测'))));
     const buttons = element('div', undefined, 'actions');
     buttons.append(
       action(t('Open VOS', '打开 VOS'), () => request('portal', { id: host.id })),
       action(t('Refresh', '刷新'), () => Promise.all([refresh(host), request('refresh-skills', {id:host.id})])),
-      ...(host.sshUser ? ['ssh','debug'] : ['debug']).map(kind => action((kind === 'ssh' ? 'SSH ' + host.sshUser + ':' + host.sshPort : 'HTTP :' + host.debugPort) + t(' · Test',' · 检测'), async () => {
+      ...(host.sshUser ? ['ssh','debug'] : ['debug']).map(kind => action((kind === 'ssh' ? 'SSH ' + host.sshUser + ':' + host.sshPort : 'HTTP :' + (host.debugPort || 1182)) + t(' · Test',' · 检测'), async () => {
         const ok = await request('check-access', {id:host.id,kind});
         notice.textContent = [host.name, host.origin, kind === 'ssh' ? 'SSH' : 'HTTP', ok ? t('Reachable','可达') : t('Unavailable','不可达')].join(' · ');
       })),
@@ -307,7 +442,7 @@ function render() {
       }), ...sshActions(host)] : []),
       action(t('Edit', '编辑'), () => {
         resetForm();
-        byId('access').open = true;
+        byId('access').open = false;
         for (const key of ['origin', 'name', 'username', 'pin', 'sshUser', 'sshPort', 'debugPort']) form.elements[key].value = host[key] || '';
         form.elements.webPort.value = new URL(host.origin).port || '443';
         form.elements.origin.readOnly = true;
@@ -317,7 +452,7 @@ function render() {
         form.elements.password.required = !host.hasLogin;
         if (host.hasLogin) form.elements.password.placeholder = t('Leave blank to reuse saved password','留空使用已保存的密码');
         byId('cancel-edit').hidden = false;
-        form.elements.name.focus();
+        showEditor();
       }),
       action(t('Remove', '移除'), async () => {
         if (!window.confirm(t('Remove this saved VOS host?', '移除此已保存的 VOS 主机？'))) return;
@@ -363,12 +498,22 @@ function render() {
       details.append(entries);
       section.append(details);
     }
+    arrangeHost(host,section,current,buttons,query);
     rows.push(section);
   }
-  list.replaceChildren(...rows);
+  byId('count').textContent = String(hosts.length);
+  if (!rows.length) {
+    const empty = element('div');
+    empty.id = 'empty';
+    empty.append(element('strong',hosts.length ? t('No results','没有匹配的结果') : t('No hosts yet','还没有主机')),
+      element('p',hosts.length ? t('Try a different host, app or model.','换个主机、应用或模型名称试试。') :
+        t('Add a host to use its apps and models.','添加主机后，即可使用它的应用和模型。')));
+    list.replaceChildren(empty);
+  } else list.replaceChildren(...rows);
 }
 
 function resetForm() {
+  closeEditor();
   form.reset();
   auth.reset();
   delete form.dataset.editId;
@@ -381,12 +526,13 @@ function resetForm() {
 }
 
 filter.addEventListener('input', () => { render(); });
-byId('cancel-edit').textContent = t('Cancel edit', '取消编辑');
+byId('cancel-edit').textContent = t('Cancel', '取消');
 byId('cancel-edit').addEventListener('click', resetForm);
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (save.disabled) return;
   save.disabled = true;
-  notice.textContent = t('Connecting…', '连接中…');
+  byId('form-status').textContent = t('Connecting…', '连接中…');
   try {
     const credentials = auth.take();
     const data = Object.fromEntries(new FormData(form));
@@ -396,13 +542,15 @@ form.addEventListener('submit', async (event) => {
     let result = await request('save', data);
     if (result.fingerprint) {
       if (!await confirmCertificate(result)) {
-        notice.textContent = t('Connection cancelled.', '已取消连接。');
+        byId('form-status').textContent = t('Connection cancelled.', '已取消连接。');
         return;
       }
       result = await request('save', { ...data, pin: result.fingerprint });
     }
     hosts = result.hosts;
     resetForm();
+    filter.value = '';
+    if (hosts.length) expandedHosts.add(result.savedId);
     notice.textContent = t('VOS connected.','VOS 已连接。');
     if (credentials) {
       notice.textContent += t(' Connecting SSH…',' 正在连接 SSH…');
@@ -413,7 +561,7 @@ form.addEventListener('submit', async (event) => {
     render();
     await Promise.allSettled(hosts.map(refresh));
   } catch (error) {
-    notice.textContent = connectionError(error);
+    (hostSheet.open ? byId('form-status') : notice).textContent = connectionError(error);
   } finally {
     form.querySelector('fieldset').disabled = false;
     save.disabled = false;
@@ -422,6 +570,7 @@ form.addEventListener('submit', async (event) => {
 
 request('list').then((saved) => {
   hosts = saved;
+  if (hosts.length) expandedHosts.add(hosts[0].id);
   render();
   return Promise.allSettled(hosts.map(refresh));
 }).catch((error) => { notice.textContent = connectionError(error); });
