@@ -14,6 +14,7 @@ export const SidebarPageRow: React.FC<{ page: SidebarPage }> = ({ page }) => {
   const row = (
     <button
       type="button"
+      data-vivi-mail={page.id === 'openmail' ? '' : undefined}
       onClick={page.toggle}
       aria-pressed={page.open}
       style={{ paddingInlineStart: sessionTreeRowPaddingLeft(0) }}

@@ -1,5 +1,60 @@
-  // The host owns this dialog so closing Mail keeps the current chat intact.
-  let mailDialog, mailFrame, pendingCalendar;
+// The host keeps its navigation and chat mounted. Never pass credentials to this document.
+function mountMail(locale, frame) {
+  window.viviMailDock?.close()
+  const trigger = '[data-nav="mail"],[data-testid="openmail-sidebar-open"],[data-vivi-mail]'
+  const side = document.querySelector(trigger)?.closest('aside') || document.querySelector('[data-vivi-sidebar]')
+  const panel = document.createElement('section')
+  const back = document.createElement('button')
+  back.type = 'button'
+  back.textContent = locale.startsWith('zh') ? '‹  返回聊天' : '‹  Back to chat'
+  panel.style.cssText = 'position:fixed;inset:0 0 0 auto;z-index:1000;background:Canvas;color:CanvasText;display:flex;flex-direction:column;overflow:hidden;border-inline-start:1px solid #8883'
+  back.style.cssText = 'align-self:start;font:13px system-ui;cursor:pointer;padding:0 16px;height:44px;flex:none;app-region:no-drag'
+  panel.append(back)
+  document.body.append(panel)
+  if (frame) frame.hidden = false
+  let next, waiting, closed = false
+  function measure() {
+    const edge = Math.max(0, Math.round(side?.getBoundingClientRect().right || 0))
+    const left = edge < innerWidth - 320 ? edge : 0
+    panel.style.left = left + 'px'
+    back.style.marginLeft = left ? '0' : '78px'
+    const top = Math.round(back.getBoundingClientRect().bottom)
+    if (frame) {
+      Object.assign(frame.style,{left:left+'px',top:top+'px',width:innerWidth-left+'px',height:innerHeight-top+'px'})
+    }
+    send({x:left,y:top,width:innerWidth-left,height:innerHeight-top})
+  }
+  function send(rect) {
+    next = rect
+    if (waiting) { waiting(next); waiting = next = undefined }
+  }
+  const observer = new ResizeObserver(measure)
+  if (side) observer.observe(side)
+  const navigate = event => {
+    if (!panel.contains(event.target) && !event.target.closest(trigger) &&
+        event.target.closest('button,a,[role="button"],[role="menuitem"],[data-session-id],[data-task-id]')) close()
+  }
+  function close() {
+    if (closed) return
+    closed = true
+    observer.disconnect()
+    window.removeEventListener('resize', measure)
+    document.removeEventListener('click', navigate, true)
+    panel.remove()
+    if (frame) frame.hidden = true
+    send(null)
+  }
+  back.onclick = close
+  window.addEventListener('resize', measure)
+  document.addEventListener('click', navigate, true)
+  window.viviMailDock = { close, read() {
+    if (closed) return null
+    if (next) { const r = next; next = undefined; return r }
+    return new Promise(resolve => { waiting = resolve })
+  }}
+  measure()
+}
+  let mailFrame, pendingCalendar;
   window.addEventListener('message', event=>{
     if(event.origin!==location.origin||event.source!==mailFrame?.contentWindow||event.data?.type!=='vivi-mail-ready')return;
     mailFrame.dataset.ready='true';
@@ -8,24 +63,15 @@
   });
   window.viviOpenMail = function (locale) {
     const lang = String(locale).startsWith("zh") ? "zh-CN" : "en";
-    if (!mailDialog) {
-      mailDialog = document.createElement("dialog");
-      mailDialog.style.cssText = "margin:auto;padding:0;border:0;border-radius:14px;width:96vw;height:94vh;max-width:none;max-height:none;overflow:hidden;background:Canvas;color:CanvasText;box-shadow:0 8px 80px #0004";
-      const close = document.createElement("button");
-      close.type = "button";
-      close.style.cssText = "display:block;text-align:left;padding:0 14px;height:36px;cursor:pointer;width:100%;font:14px system-ui";
-      close.onclick = () => mailDialog.close();
+    if (!mailFrame) {
       mailFrame = document.createElement("iframe");
       mailFrame.title = "Vivi Mail";
-      mailFrame.style.cssText = "display:block;border:0;width:100%;height:calc(100% - 36px)";
-      mailDialog.append(close,mailFrame);
-      document.body.append(mailDialog);
-      mailDialog.onclose = () => { pendingCalendar=null; mailDialog.remove(); mailDialog = mailFrame = null; };
+      mailFrame.style.cssText = "position:fixed;border:0;z-index:1001;background:Canvas";
       mailFrame.src = base + "_vos/mail/?lang=" + lang;
+      document.body.append(mailFrame);
     }
-    mailDialog.firstChild.textContent = lang==="zh-CN"?"← 返回聊天":"← Back to chat";
+    mountMail(lang,mailFrame);
     mailFrame.contentWindow?.postMessage({type:"vivi-mail-locale",locale:lang},location.origin);
-    if (!mailDialog.open) mailDialog.showModal();
   };
 
   window.viviImportCalendar = function(locale,task) {
@@ -39,7 +85,7 @@
     if (document.hidden) return;
     const response = await fetch(base + "_vos/mail/status",{cache:"no-store"});
     const phase = response.ok ? (await response.json()).phase : null;
-    if (mailDialog || !["setup","writing","review","approval","credentials","failed"].includes(phase)) {
+    if ((mailFrame && !mailFrame.hidden) || !["setup","writing","review","approval","credentials","failed"].includes(phase)) {
       mailNotice?.remove();
       mailNotice = undefined;
       return;

@@ -235,7 +235,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                     aria-label={t('sidebar.resize.leftPanelAria')}
                 />
             )}
-            <aside
+            <aside data-vivi-sidebar=""
                 ref={peek?.overlayRef}
                 data-sidebar-peek={peeking ? peekState : undefined}
                 className={cn(
