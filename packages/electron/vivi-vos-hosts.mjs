@@ -434,7 +434,7 @@ export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mi
       controlModule = module;
       module.updateLocale(locale || 'en');
       return module.attachMini(wc, asrBridge, undefined, isNetworkAccessBlocked,
-        () => handle?.miniProviders ? handle.miniProviders() : miniProviders());
+        selection => handle?.miniProviders ? handle.miniProviders(selection) : miniProviders(selection));
     }).catch(error => { close(); throw error; });
   }
   return wc.loadFile(managerPath()).catch(error => { close(); throw error; });

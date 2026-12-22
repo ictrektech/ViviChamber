@@ -244,7 +244,7 @@ export const createServiceConnection = ({ userDataDir, buildId, launchKey, spawn
     setHostState: (hostState) => request('setHostState', hostState).catch(() => false),
     getQuitRiskStatus: () => request('getQuitRiskStatus'),
     getUpdateIdleStatus: () => request('getUpdateIdleStatus', null, { timeoutMs: 15_000 }).catch(() => ({ state: 'unknown' })),
-    miniProviders: () => request('miniProviders').catch(() => ({})),
+    miniProviders: selection => request('miniProviders', { selection }, { timeoutMs: 15000 }).catch(() => ({})),
     getManagedOpenCodePreflight: () => request('getManagedOpenCodePreflight').catch(() => false),
     mintOutsideFileGrant: (filePath, scopes) => request('mintOutsideFileGrant', { filePath, scopes }),
     getServiceStatus: () => request('getServiceStatus'),

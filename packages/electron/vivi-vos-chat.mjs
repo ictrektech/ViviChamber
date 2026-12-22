@@ -26,7 +26,7 @@ function vosChatProviders(host, catalog, origin, key) {
       settings: { baseURL: origin + '/hosts/' + host.id + '/' + adapterId + '/v1', apiKey: key },
       models: Object.fromEntries(entries.map((model) => [model.id, {
         modelID: model.id, name: model.name,
-        capabilities: { tools: true, input: model.vision ? ['text', 'image'] : ['text'], output: ['text'] },
+        capabilities: { tools: true, input: model.vision || model.id === 'auto' ? ['text', 'image'] : ['text'], output: ['text'] },
       }])),
     };
   }

@@ -240,6 +240,10 @@ downloads and installation on quit. The VOS package remains managed by VOS.
 
 ## MiniSkydive / Freefall
 
+桌面版在「设置 → MiniSkydive / Freefall」分别选择引擎、视觉模型和语音识别，点击保存。可选主应用已连接的兼容视觉模型、VOS 主机的 V-Scheduler 模型（含 auto），也可手动填写各自的接口、模型和密钥。截图会发往选定模型。账号失效或主机离线时请重新登录或连接，再重新加载列表。已关联模型不会改用手动备用地址。启动时主窗口保持可见。此设置不增加公共控制 API。
+
+On desktop, open Settings → MiniSkydive / Freefall, select each engine, choose vision and speech models, then save. Use compatible connected app models, V-Scheduler models from a VOS host (including auto), or a separate manual endpoint, model and key per engine. Screenshots go to the selected model. Sign in or reconnect and reload if unavailable. Linked models never switch to a manual fallback. The main window stays visible. This setting adds no public control API.
+
 本机模式启动后，拖动引擎名称可移动悬浮条。确认启动后，提交任务会直接操作电脑。点击麦克风或输入文字发送任务。画笔、箭头、圆圈在主屏上标注，再点一次工具即可恢复点击桌面。方框按钮切换调试预览，红色停止按钮中断任务，× 或 Ctrl+Shift+F12 结束会话。语音和显示快捷键在设置中选开。实控会移动真实指针，不支持后台向其他应用发键。外部服务和 Android 继续使用预览窗口。macOS 未授权时按提示添加当前应用，完全退出并重新打开。公共 API 不变。
 
 Drag the engine name to move the local control bar. Confirm the destination model before launch. Tasks control the desktop immediately. Click the microphone or type a task. Use the pen, arrow and circle on the primary display, then click the active tool again to pass clicks through. The square toggles preview. The red stop button interrupts a task. Use × or Ctrl+Shift+F12 to end the session. Enable optional voice and visibility shortcuts in settings. Live mode moves the actual pointer. Background input into other apps is unavailable. External and Android sessions keep the preview. On macOS, follow the permission prompt to add this app, quit and reopen. Public APIs are unchanged.
