@@ -1,4 +1,7 @@
 import React from 'react';
+import { useI18n } from '@/lib/i18n';
+import { invokeDesktop, isDesktopLocalOriginActive } from '@/lib/desktop';
+import { VosSidebar } from './VosSidebar';
 import { GuestIcon } from '@/components/layout/GuestRailIcon';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -9,6 +12,7 @@ import { sessionTreeRowPaddingLeft } from '../sessions/sessionTreeGeometry';
 import type { SidebarPage } from './useSidebarPages';
 
 export const SidebarPageRow: React.FC<{ page: SidebarPage }> = ({ page }) => {
+  const { locale } = useI18n();
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const shortcut = page.shortcut ? formatShortcutForDisplay(getEffectiveShortcutCombo(page.shortcut, shortcutOverrides), '') : '';
   const row = (
@@ -31,6 +35,9 @@ export const SidebarPageRow: React.FC<{ page: SidebarPage }> = ({ page }) => {
       </span>
     </button>
   );
+  if (page.id === 'openmail' && isDesktopLocalOriginActive() && !('viviOpenMail' in globalThis)) {
+    return <><VosSidebar locale={locale} call={task => invokeDesktop<Array<{id:string; name:string; origin:string; conflict:boolean}>>('desktop_vos_settings', {action:'sidebar', locale, task})} />{row}</>;
+  }
   if (!shortcut) return row;
   return (
     <Tooltip>
