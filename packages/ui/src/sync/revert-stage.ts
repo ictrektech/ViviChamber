@@ -2,11 +2,13 @@ import type { Message, Session } from "@/lib/opencode/model"
 import { ConversationRevertRefused, changeConversationRevert, isConversationRevert } from "@/lib/opencode/conversation-revert"
 import { findMessagePageItem } from "@/lib/opencode/messagePaging"
 import { opencodeClient } from "@/lib/opencode/client"
+import { CONVERSATION_ONLY_REWIND_CAPABILITY, serverCapabilities } from "@/lib/opencode/server-capabilities"
 import { readSubagentRun } from "@/lib/opencode/subagent-run"
 import { upstreamKeyOf, type UpstreamKey } from "@/lib/locations/location"
 import { runtimeFetch } from "@/lib/runtime-fetch"
 import { z } from "zod"
 import type { DescendantSession } from "./session-descendants"
+import { getKnownSession } from "./known-session"
 
 type StagedRevert = NonNullable<Session["revert"]>
 export type RevertTurn = { since: number; until: number | null }
@@ -72,7 +74,7 @@ export async function clearDescendantReverts(descendants: DescendantSession[], a
 
 export function descendantRevertCutoff(state: { session: readonly Session[] }, target: Message): number {
   const run = readSubagentRun(target)
-  const child = run ? state.session.find((session) => session.id === run.childSessionID) : undefined
+  const child = run ? (state.session.find((session) => session.id === run.childSessionID) ?? getKnownSession(run.childSessionID)) : undefined
   return child ? Math.min(child.time.created, target.time.created) : target.time.created
 }
 
@@ -190,6 +192,16 @@ async function removeRevertedFolders(staged: StagedRevert, directory: string, tu
   }
 }
 
+async function assertConversationOnlyRewindSupported(
+  directory: string | null | undefined,
+  assertRuntime: () => void,
+): Promise<void> {
+  const support = await serverCapabilities.resolve(CONVERSATION_ONLY_REWIND_CAPABILITY, directory)
+  assertRuntime()
+  if (support === false) throw new ConversationRevertRefused("unsupported")
+  if (support === undefined) throw new Error("Could not determine whether conversation-only rewind is available")
+}
+
 export async function stageRevertRemovingFolders(
   sessionId: string,
   messageId: string,
@@ -199,7 +211,10 @@ export async function stageRevertRemovingFolders(
   files?: boolean,
   expectedMessageID?: string,
 ): Promise<StagedRevert> {
-  if (files === false) return changeConversationRevert(sessionId, { messageID: messageId, expectedMessageID }, directory)
+  if (files === false) {
+    await assertConversationOnlyRewindSupported(directory, assertRuntime)
+    return changeConversationRevert(sessionId, { messageID: messageId, expectedMessageID }, directory)
+  }
   const staged = await opencodeClient.stageRevert(sessionId, messageId, { directory })
   assertRuntime()
   if (directory) await removeRevertedFolders(staged, directory, turns)
@@ -211,6 +226,7 @@ export async function clearWithoutFileRestore(sessionId: string, directory: stri
   assertRuntime()
   if (!current.revert) return current
   if (!isConversationRevert(current.revert)) return undefined
+  await assertConversationOnlyRewindSupported(directory, assertRuntime)
   await changeConversationRevert(sessionId, { messageID: current.revert.messageID, clear: true }, directory)
   assertRuntime()
   const restored = await opencodeClient.getSession(sessionId, directory)

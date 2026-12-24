@@ -19,7 +19,9 @@ itself; it can only ask and wait.
   (`GET /api/browser-control/uploads/:token/:index`).
 - `client-events.js` supplies `emitRequest`, which writes the request to the
   OpenChamber SSE clients `../../runtime.js` hands it and returns how many were
-  reached. The event carries
+  reached. It exposes `connectedClientCount` so the broker can tell "no client
+  is connected at all" from "only clients that cannot drive a page are
+  connected". The event carries
   the same `context` (`directory`, `sessionId`, each `null` when unknown) the
   extension provider receives, so the in-app browser knows which session asked.
 - `provider.js` sits between the control service and the broker. It reads
@@ -125,6 +127,9 @@ itself; it can only ask and wait.
   pane. `browser.capture` never opens the panel or switches its tab: a hidden
   pane is drawn at zero opacity inside the window for the screenshot, because
   Chromium composites a transparent webview but not a hidden or clipped one.
+  For the same reason a closed zone that holds a loaded page keeps rendering:
+  under `content-visibility: hidden` a capture never returns, and a tab created
+  there has no size either, so no text.
   A Wayland compositor sends no frame callbacks to a window it is not showing
   (minimized, on a hidden workspace or tab, the screen locked or off). Such a
   window has no frame to put the stage in and no surface to copy, so the

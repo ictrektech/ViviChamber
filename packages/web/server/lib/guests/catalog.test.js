@@ -3,7 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { GUEST_PROVIDER_LOGO_BYTES_MAX } from '@openchamber/sdk';
-import { guestAssetContentType, hasGuestFrame, inspectGuestPackage, listInstalledGuests, noteGuestPackageChanged, resolveGuestAssetPath, resolveGuestServedFile, toPublicGuest } from './catalog.js';
+import { hasGuestFrame, inspectGuestPackage, listInstalledGuests, noteGuestPackageChanged, toPublicGuest } from './catalog.js';
+import { guestAssetContentType, resolveGuestAssetPath, resolveGuestServedFile } from './package-assets.js';
 import { setCapabilityGrants, writeExtensionPaths } from './persist.js';
 
 const writeBuiltGuest = async (root) => {
@@ -388,6 +389,7 @@ describe('page-less packages', () => {
         contributes: {
           panel: { id: 'tools-only', name: 'Tools Only', icon: 'tools' },
           tools: [{ match: 'mcp.*', icon: 'icons/tool.svg', output: 'json' }],
+          toolAccents: [{ match: 'subagent', agent: 'input.agent' }],
         },
       },
     }));
@@ -402,6 +404,7 @@ describe('page-less packages', () => {
         packageRoot: guestRoot,
         version: '1.0.0',
         tools: [{ match: 'mcp.*', icon: 'icons/tool.svg', output: 'json' }],
+        toolAccents: [{ match: 'subagent', agent: 'input.agent' }],
       },
     });
     if (!inspected.ok) {
@@ -411,6 +414,7 @@ describe('page-less packages', () => {
     const row = toPublicGuest({ ...inspected.guest, source: 'path', path: guestRoot });
     expect(row).not.toHaveProperty('entry');
     expect(row.tools).toEqual([{ match: 'mcp.*', icon: 'icons/tool.svg', output: 'json' }]);
+    expect(row.toolAccents).toEqual([{ match: 'subagent', agent: 'input.agent' }]);
 
     const hasRuntime = false;
     expect((await resolveGuestServedFile(guestRoot, 'icons/tool.svg', { hasRuntime }))?.contentType).toBe('image/svg+xml');

@@ -5,6 +5,10 @@ import { dictationClient, type DictationClient, type DictationStartOptions } fro
 import { DictationStreamSender } from '@/lib/dictation/dictation-stream-sender';
 import { useDictationAudioSource, type DictationLevelListener } from '@/lib/dictation/use-dictation-audio-source';
 import { getRegisteredRuntimeAPIs } from '@/contexts/runtimeAPIRegistry';
+import { getClientPlatform } from '@/lib/platform';
+import { isMobileSurfaceRuntime } from '@/lib/runtimeSurface';
+import { holdScreenWakeLock } from '@/lib/screenWakeLock';
+import { openCodeVoiceFailure } from '@/lib/voice/openCodeVoiceFailure';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { readTranscriptionPrompt } from '@/stores/useTranscriptionPromptStore';
 
@@ -17,6 +21,7 @@ export interface UseDictationOptions {
 }
 
 export interface UseDictationResult {
+    takeRecording?: (reuse: boolean) => { chunks: readonly string[]; stream?: MediaStream };
     status: DictationStatus;
     isRecording: boolean;
     isProcessing: boolean;
@@ -51,6 +56,13 @@ export const getDictationStartOptions = (): DictationStartOptions => {
             ...correct,
         };
     }
+    const prompt = readTranscriptionPrompt().trim();
+    if (state.sttProvider === 'opencode') {
+        const options: DictationStartOptions = { provider: 'opencode', opencode: { model: state.sttOpencodeModel }, ...correct };
+        if (language) options.language = language;
+        if (prompt) options.opencode = { model: state.sttOpencodeModel, prompt };
+        return options;
+    }
     if (state.sttProvider === 'openai-compatible') {
         const openaiCompatible: NonNullable<DictationStartOptions['openaiCompatible']> = {
             baseUrl: state.sttServerUrl,
@@ -58,7 +70,6 @@ export const getDictationStartOptions = (): DictationStartOptions => {
             endpointPath: state.sttEndpointPath || undefined,
             keyProvider: state.sttKeyProvider,
         };
-        const prompt = readTranscriptionPrompt().trim();
         if (prompt) openaiCompatible.prompt = prompt;
         return {
             provider: 'openai-compatible',
@@ -89,6 +100,12 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         statusRef.current = status;
     }, [status]);
 
+    const recording = status === 'recording';
+    useEffect(() => {
+        if (!recording || getClientPlatform() !== 'web' || !isMobileSurfaceRuntime()) return;
+        return holdScreenWakeLock();
+    }, [recording]);
+
     const latestPartialRef = useRef('');
     const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const actionGateRef = useRef({ starting: false, confirming: false, cancelling: false });
@@ -100,11 +117,16 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         onErrorRef.current = onError;
     }, [onTranscript, onError]);
 
+    const sentModelRef = useRef<string | undefined>(undefined);
     const senderRef = useRef<DictationStreamSender | null>(null);
     if (!senderRef.current) {
         senderRef.current = new DictationStreamSender({
             client,
-            getStartOptions: getDictationStartOptions,
+            getStartOptions: () => {
+                const startOptions = getDictationStartOptions();
+                sentModelRef.current = startOptions.opencode?.model;
+                return startOptions;
+            },
         });
     }
 
@@ -126,10 +148,11 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
 
     const reportError = useCallback((err: unknown) => {
         const normalized = toError(err);
-        setError(normalized.message);
         const reason = (normalized as Error & { reasonCode?: string }).reasonCode;
+        const message = openCodeVoiceFailure(reason, sentModelRef.current, normalized.message);
+        setError(message);
         setErrorReason(typeof reason === 'string' ? reason : null);
-        onErrorRef.current?.(normalized);
+        onErrorRef.current?.(message === normalized.message ? normalized : new Error(message, { cause: normalized }));
     }, []);
 
     const clearError = useCallback(() => {
@@ -209,7 +232,15 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
             }
         },
         onError: (err) => {
-            onErrorRef.current?.(err);
+            const capturing = durationIntervalRef.current !== null;
+            if (!capturing) {
+                onErrorRef.current?.(err);
+                return;
+            }
+            statusRef.current = 'failed';
+            stopDurationTracking();
+            void audioStopRef.current().catch(() => undefined);
+            handleFailure(err);
         },
     });
     const audioStopRef = useRef<() => Promise<void>>(async () => undefined);
@@ -426,6 +457,13 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
     }, [stopDurationTracking]);
 
     return {
+        takeRecording: reuse => {
+            const stream = reuse ? audio.detachStream() : undefined;
+            void audio.stop().catch(() => {});
+            const chunks = senderRef.current?.recordedSegments() ?? [];
+            void cancelDictation();
+            return { chunks, stream };
+        },
         status,
         isRecording: status === 'recording',
         isProcessing: status === 'uploading',

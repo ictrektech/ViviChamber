@@ -93,6 +93,7 @@ export interface SettingsRuntimeContext {
   isWeb: boolean;
   isDesktop: boolean;
   isMobile: boolean;
+  isTablet?: boolean;
   routingAvailable: boolean;
   enterpriseMode: boolean;
   jevBlockedByEnterprise: boolean;
@@ -353,7 +354,7 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
     case 'projects':
       return 'folders';
     case 'remote-instances':
-      return 'server';
+      return 'machine';
     case 'appearance':
       return 'palette';
     case 'chat':

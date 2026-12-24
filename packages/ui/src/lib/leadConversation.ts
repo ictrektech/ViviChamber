@@ -1,15 +1,17 @@
 import { z } from 'zod';
 import { readContextPart } from './messages/contextParts';
 import { parseMetadata } from './metadataParse';
-import type { Message, Metadata, Part } from './opencode/model';
+import type { Message, Metadata, Part, ToolPart } from './opencode/model';
 import { readPromptOrigin } from './opencode/prompt-origin';
 import { readSessionNotice } from './opencode/session-notices';
-import { renderedPage } from './opencode/tools';
+import { isShownInPlace, renderedPage } from './opencode/tools';
+import { scriptCards } from './opencode/script-cards';
 import { UI_BLOCK_ANSWER_METADATA_KEY, uiBlockAnswerRecord } from './uiBlockReply';
 
 const wakes = new Set([
   'openchamber-session', 'openchamber-workflow', 'openchamber-wait', 'openchamber-pr-watch',
   'openchamber-watch', 'openchamber-pool', 'openchamber-strategy', 'openchamber-share-answer', 'openchamber-lead-handover',
+  'openchamber-publish-reminder',
   'shell', 'subagent', 'codemode',
 ]);
 
@@ -71,7 +73,8 @@ export const keepsLeadPages = (info: Message) => projected.has(info) || pageOwne
 function directEntry(record: Entry): Entry {
   const cached = directPages.get(record);
   if (cached) return cached;
-  const hasPage = record.parts.some((part) => part.type === 'tool' && renderedPage(part.tool, part.state));
+  const hasPage = record.parts.some((part) => part.type === 'tool' &&
+    (renderedPage(part.tool, part.state) || scriptCards(part).some((card) => card.tool === 'openchamber_render')));
   const entry = hasPage ? { ...record, info: { ...record.info } } : record;
   if (hasPage) pageOwners.add(entry.info);
   directPages.set(record, entry);
@@ -90,12 +93,18 @@ function replyBoundary(record: Entry): Entry {
 
 export const mayHaveReplyBlock = (part: Part) => part.type === 'text' && (part.text.includes('openui') || /root[ \t]*=[ \t]*Stack[ \t]*\(/.test(part.text));
 
+export const isLeadChatCard = (part: ToolPart) =>
+  (part.tool === 'openchamber_render' || part.tool === 'openchamber_secret') && isShownInPlace(part.tool, part.state);
+
 function publication(record: Entry, full: boolean, blocks?: Blocks): Entry[] {
   const cached = publications.get(record);
   if (cached && cached.full === full && cached.blocks === blocks) return cached.entries;
   const parts: Part[] = [];
   for (const part of record.parts) {
-    if (part.type === 'tool' && renderedPage(part.tool, part.state)) parts.push(part);
+    if (part.type === 'tool' && isLeadChatCard(part)) parts.push(part);
+    if (part.type === 'tool' && part.tool === 'execute') {
+      parts.push(...scriptCards(part).filter(isLeadChatCard));
+    }
     if (part.type !== 'text') continue;
     if (full) parts.push(part);
     else if (blocks && mayHaveReplyBlock(part)) {
@@ -143,6 +152,8 @@ export function leadConversation(records: Entry[], published?: ReturnType<typeof
       hasHuman = true;
     } else if (input === 'background') {
       context = [];
+    } else if (message.role === 'compaction') {
+      messages.push(record);
     } else if (message.role === 'assistant' || message.role === 'idle') {
       const index = messages.length;
       const full = message.role === 'assistant' && published?.[message.id] === true && message.finish === 'stop'

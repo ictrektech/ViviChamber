@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { asNonEmptyString, isPlainObject, isString } from '../shared/guards.js';
 import { createMessageId } from '../dispatch-results/runtime.js';
+import { formatSyntheticConflictWarning, sendSyntheticWithConflictRecovery } from '../opencode/synthetic-conflict.js';
 import { parseNodeKey } from '../nodes/paths.js';
 import { WORKFLOW_ANSWER_TOOL } from '../openchamber-control/actions.js';
 import { OpenChamberControlError } from '../openchamber-control/error.js';
+import { normalizeFolderPath } from '../openchamber-control/session-folders.js';
 import { hasErrorCode, hasErrorMessage, hasErrorStatus, isAnswerWrapper } from './contracts.js';
 import { agentDirectory, agentTurnRequestId } from './agent-call.js';
 import { createAgentRunner } from './engine/agent-runner.js';
@@ -201,24 +203,40 @@ export const createWorkflowRuntime = ({
   };
 
   const uncommittedReports = new WeakSet<NonNullable<WorkflowRun['report']>>();
+  const rotatedReports = new WeakSet<NonNullable<WorkflowRun['report']>>();
 
   const deliverReport = async (run: WorkflowRun) => {
     const report = run.report;
     if (!report || report.delivered || uncommittedReports.has(report) || !run.parentSessionId) return;
-    const message = {
-      id: report.messageId,
+    const parentSessionId = run.parentSessionId;
+    const payload = {
       text: reportText(run),
       description: run.name,
       metadata: { source: WORKFLOW_RESULT_SOURCE, runId: run.id, name: run.name, state: run.state },
-      delivery: 'steer',
+      delivery: 'steer' as const,
       resume: report.resume,
     };
     for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
       if (run.report !== report) return;
       try {
-        await postSynthetic(run.parentSessionId, message);
+        const outcome = await sendSyntheticWithConflictRecovery(report.messageId, {
+          now,
+          isCurrent: () => run.report === report && !report.delivered,
+          send: (id) => postSynthetic(parentSessionId, { id, ...payload }),
+          rotateId: rotatedReports.has(report) ? undefined : async (conflictingId) => {
+            if (run.report !== report || report.delivered || report.messageId !== conflictingId) return null;
+            const next = createMessageId(now());
+            report.messageId = next;
+            try { await persist(run, { immediate: true }); } catch (error) { report.messageId = conflictingId; throw error; }
+            if (run.report !== report || report.delivered) return null;
+            rotatedReports.add(report);
+            return next;
+          },
+          onConflict: (event) => console.warn(formatSyntheticConflictWarning('workflows', { sessionID: parentSessionId, entityId: run.id }, event)),
+        });
+        if (outcome === 'aborted') return;
       } catch (error) {
-        if (!hasErrorStatus(error) || (error.status !== 409 && error.status !== 404)) {
+        if (!hasErrorStatus(error) || error.status !== 404) {
           console.warn(`[workflows] delivering the report of ${run.id} failed:`, (hasErrorMessage(error) ? error.message : undefined) ?? error);
           await sleep(DELIVERY_BASE_DELAY_MS * 2 ** (attempt - 1));
           continue;
@@ -372,7 +390,7 @@ export const createWorkflowRuntime = ({
     settleRun,
     deliverReport,
     stopParked,
-    parseBody: (script) => parse(script).body,
+    parseBody: (script) => parseWorkflowScript(script, false),
     now,
     pid,
     readProcessStart,
@@ -566,9 +584,9 @@ export const createWorkflowRuntime = ({
   };
 
   const listByDirectory = async ({ directories }: { directories: string[] }) => {
-    const wanted = new Set(directories);
+    const wanted = new Set(directories.map(normalizeFolderPath));
     const runs = await store.list();
-    return runs.filter((run) => wanted.has(run.directory)).map(summarizeRun);
+    return runs.filter((run) => wanted.has(normalizeFolderPath(run.directory))).map(summarizeRun);
   };
 
   const startSaved = async ({ directory, scriptDirectory, sessionId, name, args }: { directory: string; scriptDirectory?: string | undefined; sessionId?: string | null | undefined; name: string; args?: unknown }) => {

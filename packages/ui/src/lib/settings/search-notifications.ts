@@ -1,3 +1,4 @@
+import { isAndroidApp } from '@/lib/platform';
 import type { SettingsSearchItem } from './search';
 
 export const NOTIFICATION_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
@@ -16,10 +17,23 @@ export const NOTIFICATION_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => !ctx.isVSCode,
   },
   {
+    id: 'notifications.androidSettings',
+    page: 'notifications',
+    titleKey: 'settings.notifications.androidSettings.label',
+    keywords: ['vibrate', 'vibration', 'sound', 'phone', 'push'],
+    isAvailable: () => isAndroidApp(),
+  },
+  {
     id: 'notifications.events',
     page: 'notifications',
     titleKey: 'settings.notifications.page.events.title',
     keywords: ['completion', 'subtasks', 'errors', 'questions'],
+  },
+  {
+    id: 'notifications.subagentErrors',
+    page: 'notifications',
+    titleKey: 'settings.notifications.page.events.subagentErrorsLabel',
+    keywords: ['subagent', 'subagents', 'error', 'errors'],
   },
   {
     id: 'notifications.pullRequests',
@@ -65,6 +79,6 @@ export const findSettingsSearchAnchor = (container: HTMLElement | null, id: stri
   if (!container) return null;
   const escapedId = globalThis.CSS?.escape ? globalThis.CSS.escape(id) : id.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
   const anchor = container.querySelector<HTMLElement>(`[data-settings-item="${escapedId}"]`);
-  if (anchor || (id !== 'notifications.workDone' && id !== 'notifications.waitingOnYou' && id !== 'notifications.extensions')) return anchor;
+  if (anchor || (id !== 'notifications.workDone' && id !== 'notifications.waitingOnYou' && id !== 'notifications.extensions' && id !== 'notifications.subagentErrors')) return anchor;
   return container.querySelector<HTMLElement>('[data-settings-item="notifications.delivery"]');
 };

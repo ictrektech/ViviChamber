@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ja.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -29,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -37,14 +39,17 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -69,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -94,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -240,6 +247,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.publish.cancelled': 'push をキャンセルしました。何も送信していません。',
   'gitView.publish.succeeded': 'push しました',
   ...linearIssuePickerI18n.ja,
+  ...tourI18n.ja,
   ...machineWorkI18n.ja,
   ...referencePickerI18n.ja,
   ...repositoryDiscussionsI18n.ja,
@@ -268,6 +276,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateCheckErrorsI18n.ja,
   ...secretRequestI18n.ja,
   ...folderGoneI18n.ja,
+  ...windowTransparencyFailureI18n.ja,
   ...questionsInChatI18n.ja,
   ...sessionNoticesI18n.ja,
   ...settingsHintsI18n.ja,
@@ -276,14 +285,17 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.ja,
   ...sessionCostI18n.ja,
   ...connectionHeartbeatI18n.ja,
+  ...scheduledTaskProjectsI18n.ja,
   ...machineUsageI18n.ja,
   ...openCodeProxyI18n.ja,
   ...workStatusAccountsI18n.ja,
+  ...workStatusLayoutI18n.ja,
   ...compactionSettingsI18n.ja,
   ...usageAccountSourceI18n.ja,
   ...heapSnapshotI18n.ja,
   ...consoleBudgetsI18n.ja,
   ...imageToolI18n.ja,
+  ...openCodeVoiceI18n.ja,
   ...sharePagesI18n.ja,
   ...receivedPagesI18n.ja,
   ...accountPagesI18n.ja,
@@ -306,6 +318,7 @@ export const dict: Record<I18nKey, string> = {
   ...worktreeArchiveI18n.ja,
   ...operatorChildrenI18n.ja,
   ...leadI18n.ja,
+  ...squadI18n.ja,
   ...syncedItemsI18n.ja,
   ...omniSearchI18n.ja,
   ...overviewI18n.ja,
@@ -331,6 +344,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['ja'],
   ...autocompleteScopeI18n['ja'],
   ...chatExchangeI18n['ja'],
+  ...pinnedRowI18n['ja'],
   ...integrateConflictI18n['ja'],
   ...workflowsI18n['ja'],
   ...workflowsPanelI18n['ja'],
@@ -362,6 +376,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '{file} へのコメント',
   'chat.message.context.chatQuote': '以前のメッセージからの引用',
   'chat.message.context.showQuoteSource': '元のメッセージで表示',
+  'chat.message.context.jumpToUserMessage': 'ユーザーメッセージへ移動',
   'chat.message.context.fileQuote': '{file} からの選択',
   'chat.chatInput.chatQuoteContextRemove': 'チャット引用を削除',
   'chat.chatInput.contextPreview.edit': 'コメントを編集',
@@ -672,6 +687,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetHint': 'セッションがアイドルになるまでメッセージキューで待機します。デフォルトを使用すると対象セッションの選択を維持します。',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'このプロジェクトのセッションを読み込めませんでした。',
   'sessions.scheduledTasks.editor.targetRetry': '再試行',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'チャットのモデルとエージェントを読み込めませんでした。',
+  'sessions.scheduledTasks.editor.projectRemoved': 'このプロジェクトは削除されたため、モデルとエージェントを読み込めません。',
   'sessions.scheduledTasks.editor.targetRequired': '対象セッションを選択してください。',
   'sessions.scheduledTasks.editor.target.search': 'セッションを検索',
   'sessions.scheduledTasks.editor.target.empty': 'このプロジェクトにはセッションがありません。',
@@ -803,6 +820,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.activity.chatsEmpty': 'まだチャットはありません。',
   'sessions.sidebar.timeline.noSessionsYet': 'まだセッションがありません',
   'chat.chatInput.chooseProject': 'プロジェクトを選択',
+  'chat.chatInput.noProject': 'プロジェクトなし',
   'sessions.sidebar.header.projectDisplay.label': 'プロジェクト表示',
   'sessions.sidebar.header.projectDisplay.all': 'すべてのプロジェクト',
   'sessions.sidebar.header.listGrouping.label': 'セッション',
@@ -980,8 +998,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '「{folderName}」は{count}件のサブフォルダとともに削除されます。中のセッションは削除されません。',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '「{folderName}」は削除されます。中のセッションは削除されません。',
   'sessions.sidebar.dialogs.deleteFolder.single': '「{folderName}」は完全に削除されます。',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count}セッションを削除できませんでした。',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count}セッションを削除できませんでした。',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': '{dateLabel}からすべてのセッションを削除しました。',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'しばらくしてからもう一度お試しください。',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': '選択したワークツリーを削除します。',
@@ -1004,6 +1020,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.unshare.error': 'セッションの共有を解除できません',
   'sessions.sidebar.session.delete.success': 'セッションを削除しました',
   'sessions.sidebar.session.delete.error': 'セッションの削除に失敗しました',
+  'sessions.sidebar.session.delete.undo': '元に戻す',
   'sessions.sidebar.session.archive.success': 'セッションをアーカイブしました',
   'sessions.sidebar.session.archive.undo': '元に戻す',
   'sessions.sidebar.session.archive.error': 'セッションのアーカイブに失敗しました',
@@ -1059,7 +1076,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'フォルダ{folderName}のアーカイブ済みセッションを削除',
   'sessions.sidebar.folderItem.deleteFolderAria': 'フォルダ{folderName}を削除',
   'sessions.sidebar.folderItem.emptyFolder': '空のフォルダ',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'リンクされたセッション',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'リンクされたセッション',
   'sessions.sidebar.sessionDialogs.delete.note': 'ワークツリーディレクトリはそのまま残ります。選択したセッションにリンクされたサブセッションも削除されます。',
@@ -1091,6 +1107,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'ワークツリーパスは利用できません。',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': '未コミットの変更は破棄されます。',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': '未コミットの変更を確認できませんでした。変更は失われます。',
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': '{paths} の未プッシュのコミットは失われます。',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'リモートブランチを削除',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'リモートブランチ情報は利用できません',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'ローカルブランチを削除',
@@ -1280,6 +1297,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.history.renderDiffAnyway': 'とにかくレンダリング',
   'gitView.history.title': '履歴',
   'gitView.history.refresh': '更新',
+  'gitView.list.title': 'リスト',
   'gitView.graph.title': 'グラフ',
   'gitView.integrate.checking': '確認中…',
   'gitView.integrate.cherryPickAbortedToast': 'チェリーピックを中止しました',
@@ -1674,6 +1692,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': 'ウォークスルーを書き出す',
   'walkthrough.blocked.noModel.title': '利用できるスモールモデルがありません',
   'walkthrough.blocked.noModel.description': 'レビューを生成するにはモデルプロバイダーにサインインしてください。',
+  'walkthrough.blocked.trustRequired.title': 'フォルダの信頼が必要です',
+  'walkthrough.blocked.trustRequired.description': '{directory} の設定を信頼するまで、OpenChamber はモデルを読み取れません。フォルダを信頼してから再確認してください。',
   'walkthrough.blocked.emptyDiff.title': 'レビュー対象がありません',
   'walkthrough.blocked.emptyDiff.description': 'この範囲にはまだ変更がありません。',
   'walkthrough.blocked.contextTooSmall.title': 'この差分は現在のモデルには大きすぎます',
@@ -2693,7 +2713,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.commandAutocomplete.command.scheduleTaskDescription': '対話形式でスケジュールタスクを定義します。',
   'chat.chatInput.toast.craftGoalFailed': 'Goal の作成を開始できませんでした',
   'chat.chatInput.toast.scheduleTaskFailed': 'スケジュールタスクの設定を開始できませんでした',
-  'chat.commandAutocomplete.command.catchUpDescription': 'コンテキストを再確立: 何をしていたか、どこから再開するか。',
+  'chat.commandAutocomplete.command.catchUpDescription': '新規チャットでは作業中のセッションを確認します。既存のチャットではエージェントが変更をプッシュし、PR や Issue を閉じ、チャットを完了にできます。',
   'chat.commandAutocomplete.command.debugDescription': '修正を提案する前に、バグのガイド付き根本原因調査。',
   'chat.commandAutocomplete.command.weighDescription': 'トレードオフと推奨事項を含む2～3のアプローチを比較検討してからコミット。',
   'chat.commandAutocomplete.command.btwDescription': 'このチャットを乱さず、一時的な子セッションで脇の質問をする',
@@ -2777,7 +2797,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.questionCard.noLongerPending': 'この質問は応答待ちではなくなりました。',
   'chat.questionCard.tryAgain': 'しばらくしてからもう一度お試しください。',
   'chat.textSelection.toast.noProject': 'このセッションのプロジェクトが見つかりません',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'このノートを保存できる対応プロジェクトがここにはありません',
   'chat.textSelection.toast.addToNotesFailed': 'メモへの追加に失敗しました',
+  'chat.textSelection.toast.addToNotesTooLong': '選択範囲が {limit} 文字を超えています。選択するテキストを減らしてください。',
   'chat.textSelection.toast.addToNotesSuccess': '選択テキストをメモに追加しました',
   'chat.textSelection.toast.addToNotesSummaryFailed': '選択範囲を要約できませんでした。選択テキストをメモに追加しました。',
   'chat.textSelection.actions.read': '読み上げ',
@@ -2846,6 +2868,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.tts.stopSpeaking': '読み上げを停止',
   'chat.messageBody.tts.readAloud': '読み上げ',
   'chat.messageBody.tts.readAloudWithProvider': '読み上げ（{provider}音声）',
+  'chat.messageBody.tts.nothingToRead': '読み上げる内容がありません。コードブロックとリンクは読み上げません。',
   'planView.tts.readAloud': '計画を読み上げ',
   'planView.tts.stopSpeaking': '読み上げを停止',
   'filesView.tts.readAloud': 'ファイルを読み上げ',
@@ -2873,6 +2896,19 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.placeholder.chat': '計画、構築、質問。@でメンション、$でスキル、/でコマンド',
   'chat.chatInput.placeholder.chatCompact': '計画、構築、質問',
   'chat.chatInput.placeholder.selectSession': 'セッションを選択または作成してチャットを開始',
+  'voice.chat.mode': '音声会話',
+  'voice.chat.starting': '起動中…',
+  'voice.chat.speaking': 'あなたが発話中',
+  'voice.chat.reading': 'エージェントが発話中',
+  'voice.chat.working': 'エージェントが作業中',
+  'voice.chat.failed': '音声エラー。再試行してください。',
+  'voice.chat.paused': 'マイクオフ',
+  'voice.chat.listening': '聞き取り中 · 自動送信',
+  'voice.chat.stop': 'エージェントを停止',
+  'voice.chat.mute': 'ミュート',
+  'voice.chat.resume': '再開',
+  'voice.chat.end': '終了',
+  'voice.chat.switchHere': 'ここで話す',
   'chat.dictation.start': '音声入力を開始',
   'chat.dictation.overlayAria': '音声入力',
   'chat.dictation.downloadingModel': '音声モデルをダウンロード中...',
@@ -2927,6 +2963,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} は画像を読めません。メッセージでは {files} の代わりにファイルのパスを渡します。',
   'chat.chatInput.toast.textModelImageSaveFailed': "エージェントが開けるように {files} を保存できませんでした。メッセージは送信されていません。再試行するか、これらのファイルを読めるモデルを選んでください。",
   'chat.chatInput.toast.imageCopySaveFailed': '{files} を保存できませんでした。',
+  'chat.chatInput.uploading': 'アップロード中',
+  'chat.chatInput.toast.fileSaveFailed': '{files} をアップロードできませんでした。もう一度お試しください。',
+  'chat.chatInput.toast.uploadLimit': 'サーバーがアップロードを拒否しました (413)。小さいファイルを選ぶか、サーバーまたはリバースプロキシのアップロード上限を引き上げてください。',
   'chat.chatInput.toast.someFilesSkipped': '一部のファイルがスキップされました:\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'サイズが大きすぎます',
   'chat.chatInput.toast.sharedFileBatchLimit': '共有のサイズ上限',
@@ -3064,6 +3103,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.customPrompt': 'カスタムプロンプト',
   'chat.modelControls.selectModel': 'モデルを選択',
   'chat.modelControls.thinking': '思考',
+  'chat.modelControls.copyId': 'モデルIDをコピー',
+  'chat.modelControls.idCopied': 'モデルIDをコピーしました',
   'chat.modelControls.inheritedVariantTooltip': '思考: {variant}（このモデルのデフォルト）',
   'chat.modelControls.rememberedVariantTooltip': '思考: {variant}（このモデルで最後に使用）',
   'chat.modelControls.default': 'デフォルト',
@@ -3630,6 +3671,7 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.fallback.runAsRoot': 'サーバーで root として実行:',
   'updateDialog.error.npmPermissionDenied': '{directory} に書き込めません。',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} が利用可能です。実行しているコンピューター上で更新してください。',
+  'updateDialog.containerInstall': 'OpenChamber {version} が利用可能です。このサーバーはコンテナ内で動作しており、アップデート後に再起動することを OpenChamber が確認できません。コンテナを実行しているコンピューターからアップデートしてください。新しいバージョンのイメージを取得またはビルドし、コンテナを作り直します。コンテナ内にパッケージマネージャーで OpenChamber をインストールした場合は、docker exec を使って同じパッケージマネージャーで新しいバージョンをインストールし、その後 docker restart を実行してください。',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} には OpenCode {required} が必要です。このサーバーは {current} です。先に OpenCode を更新してください。',
   'updateDialog.actions.copyCommand': 'コマンドをコピー',
   'updateDialog.actions.copied': 'コピーしました！',
@@ -3777,6 +3819,7 @@ export const dict: Record<I18nKey, string> = {
   'contextFileOpen.failure.tooLargeSize': '{limit} 超 · {size}',
   'contextFileOpen.failure.missing': '{name} が見つかりません',
   'contextFileOpen.failure.unreadable': '{name} を開けませんでした',
+  'contextFileOpen.failure.ambiguous': '{name} に一致するファイルが複数あります',
   'quota.window.5h': '5時間',
   'quota.reset.inDuration': '{duration}後',
   'quota.reset.lessThanMinute': '1分未満',
@@ -3840,14 +3883,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.needsPermission': '許可が必要',
   'chat.workStatus.subagent.askedQuestion': '質問があります',
   'chat.workStatus.section.contextBreakdown': 'コンテキストソース',
-  'chat.workStatus.breakdown.skills': 'スキル',
   'chat.workStatus.breakdown.pinnedNote': 'メモ',
   'chat.workStatus.breakdown.unpin': 'コンテキストからピンを外す',
   'chat.workStatus.breakdown.pinnedPlan': 'プラン',
-  'chat.workStatus.breakdown.memory': 'エージェントメモリ',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} 件ピン留め',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} 件ピン留め',
-  'chat.workStatus.breakdown.mcp': 'MCP サーバー',
   'chat.workStatus.action.openChanges': '変更を開く',
   'chat.workStatus.action.openGit': 'Git パネルを開く',
   'chat.workStatus.action.openPr': 'プルリクエストを開く',
@@ -4183,6 +4223,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': '各実行は専用のワークツリーとブランチを取得します。',
   'sessions.scheduledTasks.editor.check.label': '実行条件',
   'sessions.scheduledTasks.editor.check.hint': '各実行の前に、このコマンドをプロジェクトフォルダーで実行します。何も出力しないか終了コード 1 で終わった場合、その実行はスキップされます。それ以外の場合は、出力がプロンプトに追加されます。',
+  'sessions.scheduledTasks.editor.checkOnChange.label': '前回プロンプトを送信したときから出力が変わっていなければスキップ',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'ソースブランチ',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': '実行後にワークツリーを削除',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': '実行が終わるとワークツリーとブランチは削除されます。',

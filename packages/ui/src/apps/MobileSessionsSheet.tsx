@@ -1,4 +1,5 @@
 import React from 'react';
+import { MobileInstanceButton } from './MobileInstanceButton';
 import { setSidebarSectionHidden, useSidebarSectionsUiStore } from '@/components/session/sidebar/sections/sectionActions';
 import { createPortal } from 'react-dom';
 import { isIMECompositionEvent } from '@/lib/ime';
@@ -47,7 +48,7 @@ import { updateDesktopSettings } from '@/lib/persistence';
 import { sessionEvents } from '@/lib/sessionEvents';
 import { cn } from '@/lib/utils';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { refreshGlobalSessionsWhenShown, useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { refreshGlobalSessionsWhenShown } from '@/stores/useGlobalSessionsStore';
 import { GLOBAL_SESSIONS_FULL_REFRESH_INTERVAL_MS } from '@/hooks/useGlobalSessionsPolling';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { resolveSidebarGrouping, useSessionDisplayStore, type ProjectSortOrder } from '@/stores/useSessionDisplayStore';
@@ -70,7 +71,7 @@ import type { WorktreeMetadata } from '@/types/worktree';
 import { MobileDeleteWorktreeDialog } from './MobileDeleteWorktreeDialog';
 import { MobileProjectEditSurface } from './MobileProjectEditSurface';
 import { MobileProjectIcon } from './MobileProjectIcon';
-import { selectHasChats } from './mobileSessionFields';
+import { useHasChats } from './mobileSessionFields';
 import { getProjectLabel, normalizePath } from './mobilePaths';
 import { projectPathFromId } from '@/lib/projectId';
 import { MobileSessionList } from './mobileSidebar/MobileSessionList';
@@ -191,7 +192,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
   const customSections = React.useMemo(() => savedSections.filter((entry) => entry.kind === 'custom'), [savedSections]);
   const hiddenSections = useSessionDisplayStore((state) => state.hiddenSections);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
-  const hasChats = useGlobalSessionsStore(selectHasChats);
+  const hasChats = useHasChats();
   const { hasProjects, hasMachines } = useMobileSidebarProjects(projects);
   const attentionFocused = useSidebarSectionsUiStore((state) => state.focus !== null);
   const [searchStatus, setSearchStatus] = React.useState<ContentSearchStatus>(IDLE_SEARCH_STATUS);
@@ -392,7 +393,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
       style={{ touchAction: 'manipulation' }}
     >
       <Icon name="add" className="size-4" />
-      {t('mobile.sessions.newChat')}
+      <span className="@max-[288px]/sessions-header:hidden">{t('mobile.sessions.newChat')}</span>
     </Button>
   ) : null;
 
@@ -534,18 +535,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
           >
             <div className="flex min-w-0 items-center">
               {footer.instanceLabel && footer.onOpenInstances ? (
-                <Button
-                  type="button"
-                  variant="info"
-                  size="lg"
-                  className="min-w-0 shrink justify-start"
-                  onClick={footer.onOpenInstances}
-                  aria-label={t('mobile.menu.instances')}
-                  style={{ touchAction: 'manipulation' }}
-                >
-                  <Icon name="server" className="size-[18px]" />
-                  <span className="block min-w-0 truncate">{footer.instanceLabel}</span>
-                </Button>
+                <MobileInstanceButton label={footer.instanceLabel} onClick={footer.onOpenInstances} />
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-1">
@@ -620,7 +610,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
   if (variant === 'sidebar') {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className={cn(MOBILE_HEADER_CLASS, 'border-b border-edge')}>
+        <div className={cn(MOBILE_HEADER_CLASS, '@container/sessions-header border-b border-edge')}>
           {!editingOrder && !empty ? (
             <Button
               type="button"
@@ -770,7 +760,7 @@ const MobileSessionsDrawerContainer: React.FC<{
       aria-modal="true"
       aria-label={ariaLabel}
       aria-hidden={!open}
-      className="oc-keyboard-inset-surface oc-side-safe-area fixed inset-0 z-50 flex flex-col bg-background text-foreground"
+      className="oc-keyboard-inset-surface oc-side-safe-area oc-window-top fixed inset-0 z-50 flex flex-col bg-background text-foreground"
       style={{
         paddingTop: 'var(--oc-safe-area-top, 0px)',
         transform: entered ? 'none' : direction === 'rtl' ? 'translateX(100%)' : 'translateX(-100%)',

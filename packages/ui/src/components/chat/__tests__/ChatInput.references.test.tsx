@@ -194,6 +194,13 @@ const withComposer = async (run: (container: HTMLElement) => Promise<void>, pinn
   }
 };
 
+const composerView = (container: HTMLElement) => {
+  const content = container.querySelector<HTMLElement>('.cm-content');
+  const view = content ? EditorView.findFromDOM(content) : null;
+  if (!view) throw new Error('Missing composer');
+  return view;
+};
+
 afterAll(() => browser.close());
 
 test('picker confirmation keeps its source draft when context resolves after A to B', async () => {
@@ -213,6 +220,56 @@ test('picker confirmation keeps its source draft when context resolves after A t
     // The item stands in its own draft's text as its link's chip, wherever the composer is now.
     expect(readChatDraft(identity('session-a')).text).toContain(issue.url);
     expect(readChatDraft(identity('session-b')).text).not.toContain(issue.url);
+
+    await act(async () => selectSession('session-a'));
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    const view = composerView(container);
+    // A reopened draft comes back selected; End puts the caret after its text.
+    await act(async () => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    await act(async () => view.dispatch(view.state.replaceSelection('please review')));
+    expect(view.state.doc.toString()).toBe(`${issue.url} please review`);
+  });
+});
+
+const linkEndCases = [
+  ['whitespace', 'see | next', `see ${issue.url} next`, `see ${issue.url} please next`],
+  ['a line break', 'see |\nnext', `see ${issue.url}\nnext`, `see ${issue.url} please\nnext`],
+  ['a word', 'see |next', `see ${issue.url} next`, `see ${issue.url} please next`],
+  ['punctuation', 'see |, then', `see ${issue.url}, then`, `see ${issue.url} please, then`],
+  ['a closing bracket', 'see (|)', `see (${issue.url})`, `see (${issue.url} please)`],
+  ['whitespace, starting with a dot,', 'see | next', `see ${issue.url} next`, `see ${issue.url} .NET fails next`, '.NET fails'],
+  ['a line break, starting with a dot,', 'see |\nnext', `see ${issue.url}\nnext`, `see ${issue.url} .NET\nnext`, '.NET'],
+  ['whitespace, as a new clause,', 'see | next', `see ${issue.url} next`, `see ${issue.url}, and next`, ', and'],
+  ['whitespace, inside quotes,', 'see "| next', `see " ${issue.url} next`, `see " ${issue.url}." next`, '."'],
+] as const;
+for (const [name, draft, inserted, typed, input = 'please'] of linkEndCases) {
+  test(`typing after an issue inserted before ${name} stays outside its link`, async () => {
+    await withComposer(async (container) => {
+      const view = composerView(container);
+      const caret = draft.indexOf('|');
+      await act(async () => view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: draft.replace('|', '') }, selection: { anchor: caret }, userEvent: 'input.type',
+      }));
+      await act(async () => usePendingComposerReferences.getState().push([{
+        kind: 'repository-issue', provider: 'github', number: 7, title: issue.title, url: issue.url, contextText: 'Context',
+      }], { kind: 'session', sessionId: 'session-a' }));
+      expect(view.state.doc.toString()).toBe(inserted);
+      for (const letter of input) {
+        await act(async () => view.dispatch(view.state.replaceSelection(letter), { userEvent: 'input.type' }));
+      }
+      expect(view.state.doc.toString()).toBe(typed);
+      expect(container.textContent).toContain(issue.title);
+    });
+  });
+}
+
+test('a shared page attached at the end of a draft gets no space after its link', async () => {
+  await withComposer(async (container) => {
+    const link = 'https://pages.example.test/p/abc';
+    await act(async () => useLinkedReferenceDrafts.getState().set([{
+      kind: 'shared-page', shareKey: 'pages.example.test/abc', receivedId: null, host: 'pages.example.test', title: 'Notes', opened: false, contextText: '', link,
+    }], identity('session-a')));
+    expect(composerView(container).state.doc.toString()).toBe(link);
   });
 });
 
@@ -522,6 +579,54 @@ for (const answer of ['remap', 'none'] as const) {
     }
   });
 }
+
+test('a repository link keeps its read context when pasting it again fails', async () => {
+  const previousRegistry = useSourceControlProviderRegistry.getState();
+  const { identities } = useSourceControlAuthStore.getState();
+  const instance = 'https://forge.example.test';
+  const descriptor = acmeDescriptor({ id: 'ext-portal', extension: { guestId: 'portal', name: 'Portal', version: '1.0.0' } });
+  const provider = descriptor.id;
+  const url = `${instance}/acme/app/issues/7`;
+  readContext = { ...context, provider, instance };
+  useSourceControlProviderRegistry.setState({ ordered: [descriptor], byId: new Map([[provider, descriptor]]), status: 'ready', holdsList: true });
+  useSourceControlAuthStore.setState({ identities: [{ provider, instance }] });
+  try {
+    await withComposer(async (container) => {
+      await act(async () => useConfigStore.setState({ currentProviderId: 'provider', currentModelId: 'model', isConnected: true, hasEverConnected: true }));
+      readIssue = async () => ({ ...issue, provider, instance, url, title: 'Context 7', project: { ...issue.project, provider, instance, url: `${instance}/acme/app` } });
+      const attempts: string[] = [];
+      useSessionUIStore.setState({ sendMessage: async (_text, _provider, _model, _agent, _files, _mention, parts) => {
+        attempts.push((parts ?? []).map((part) => part.text).join('\n'));
+      } });
+      const content = container.querySelector<HTMLElement>('.cm-content');
+      const view = content ? EditorView.findFromDOM(content) : null;
+      const form = container.querySelector('form');
+      if (!view || !content || !form) throw new Error('Missing composer');
+      const paste = () => act(async () => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', url);
+        content.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+        if (!view.state.doc.toString().includes(url)) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: url }, userEvent: 'input.paste' });
+      });
+      await paste();
+      await act(async () => {
+        const end = view.state.doc.length;
+        view.dispatch({ changes: { from: end, insert: ' ' }, selection: { anchor: end + 1 }, userEvent: 'input.type' });
+      });
+      let failedReads = 0;
+      readIssue = async () => { failedReads += 1; throw new Error('offline'); };
+      await paste();
+      expect(failedReads).toBeGreaterThan(0);
+      await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+      expect(attempts).toHaveLength(1);
+      expect(attempts[0]).toContain('Context 7');
+    });
+  } finally {
+    readContext = context;
+    useSourceControlProviderRegistry.setState(previousRegistry);
+    useSourceControlAuthStore.setState({ identities });
+  }
+});
 
 test('a pinned scoped handoff lands in the pinned composer, not the main composer on the same session', async () => {
   await withComposer(async (container) => {

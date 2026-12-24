@@ -2,6 +2,9 @@ import { collectWrappedTerminalLinkLine, extractTerminalLinks } from './terminal
 import { canvasFontFamilies, isMonospaceFamily } from './fonts';
 import { observeTerminalViewport } from './hiddenBitmap';
 import { CapturedTerminalKeys, isTerminalAltGraphText } from './keyboardOwnership';
+import { sendTerminalKeyTap } from './keyTap';
+import { sendMouseReports } from './mouseReports';
+import { isMacPlatform, isTerminalPasteShortcut } from '../terminalInput';
 import {
   GhosttyTerminalCore,
   type GhosttyScrollbar,
@@ -24,7 +27,6 @@ const MAX_TERMINAL_FONT_SIZE = 32;
 const SELECTION_MULTI_CLICK_INTERVAL_MS = 500;
 const TOUCH_MOUSE_COMPAT_WINDOW_MS = 1000;
 
-const isMacPlatform = (platform: string): boolean => /mac|iphone|ipad|ipod/i.test(platform);
 const TERMINAL_GLYPH_FALLBACKS =
   '"Symbols Nerd Font Mono", "Symbols Nerd Font", "JetBrainsMono Nerd Font", ' +
   '"JetBrainsMono NF", "FiraCode Nerd Font", "Hack Nerd Font", "MesloLGS NF", ' +
@@ -311,18 +313,6 @@ function applyTerminalCopyEvent(
   }
   clipboardData.setData('text/plain', selection);
   return { preventDefault: true, claimWriteFallback: true };
-}
-
-export function isTerminalPasteShortcut(
-  event: Pick<KeyboardEvent, 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
-  platform = navigator.platform,
-) {
-  const key = event.key.toLowerCase();
-  if (key === 'insert' && !isMacPlatform(platform)) {
-    return event.shiftKey && !event.ctrlKey && !event.metaKey;
-  }
-  if (key !== 'v') return false;
-  return isMacPlatform(platform) ? event.metaKey : event.ctrlKey && event.shiftKey;
 }
 
 export function isTerminalMacAppShortcut(
@@ -1233,6 +1223,7 @@ export class GhosttyTerminalSurface {
   }
 
   private resetInput(): void {
+    this.primedCopySelection = '';
     this.input.value = this.restingInputValue;
     const end = this.restingInputValue.length;
     if (end > 0) this.input.setSelectionRange(end, end);
@@ -1318,26 +1309,24 @@ export class GhosttyTerminalSurface {
     if (this.restingInputValue.length > 0 && inputEvent.inputType === 'deleteContentBackward') {
       this.clearCompositionInputSuppression();
       this.resetInput();
-      this.sendBackspace();
+      sendTerminalKeyTap(this.core, this.options, 'Backspace');
       return;
     }
-    const data = this.typedInput() || inputEvent.data || '';
+    const fieldOnly = this.restingInputValue.length > 0 && this.primedCopySelection.length === 0;
+    const data = this.typedInput() || (fieldOnly ? '' : inputEvent.data) || '';
     if (data === this.compositionInputToSuppress && isTerminalCompositionCommitInput(inputEvent)) {
       this.clearCompositionInputSuppression();
       this.resetInput();
       return;
     }
     this.clearCompositionInputSuppression();
-    if (data.length > 0) this.options.onData(data);
+    if (this.restingInputValue.length > 0 && inputEvent.inputType === 'insertLineBreak' && data === '\n') {
+      sendTerminalKeyTap(this.core, this.options, 'Enter');
+    } else if (data.length > 0) {
+      this.options.onData(data);
+    }
     this.resetInput();
   };
-
-  private sendBackspace(): void {
-    const key = new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace' });
-    const data = this.core.encodeKey(key, navigator.platform)
-      + this.core.encodeKey(key, navigator.platform, 'release');
-    if (data.length > 0) this.options.onData(data);
-  }
 
   private clearCompositionInputSuppression(): void {
     if (this.compositionSuppressionTimer !== null) {
@@ -1618,12 +1607,9 @@ export class GhosttyTerminalSurface {
     );
     this.wheelRemainder = delta.remainder;
     if (delta.rows === 0) return;
-    const magnitude = Math.abs(delta.rows);
     if (shouldReportTerminalMouse(this.core.isMouseTracking(), event)) {
       const button = delta.rows < 0 ? 4 : 5;
-      for (let index = 0; index < magnitude; index += 1) {
-        this.sendMouse('press', button, event);
-      }
+      this.sendMouse('press', button, event, Math.abs(delta.rows));
       return;
     }
     if (this.core.isAlternateScreen()) {
@@ -1981,7 +1967,7 @@ export class GhosttyTerminalSurface {
     };
   }
 
-  private linkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {
+  linkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {
     if (!this.snapshot) return null;
     const cell = terminalGridCellAt({
       bounds: this.canvas.getBoundingClientRect(),
@@ -2028,7 +2014,7 @@ export class GhosttyTerminalSurface {
     return terminalLinkAtPositionWithRange(this.snapshot.rowData, cell.y, cell.x);
   }
 
-  private sendMouse(action: TerminalMouseAction, button: number | null, event: MouseEvent): void {
+  private sendMouse(action: TerminalMouseAction, button: number | null, event: MouseEvent, repeats = 1): void {
     const bounds = this.canvas.getBoundingClientRect();
     const data = this.core.encodeMouse({
       action,
@@ -2052,7 +2038,7 @@ export class GhosttyTerminalSurface {
     });
     const resolution = resolveTerminalMouseData(action, data, this.lastMouseMotionData);
     this.lastMouseMotionData = resolution.nextMotionData;
-    if (resolution.send) this.options.onData(data);
+    if (resolution.send) sendMouseReports(this.options, data, repeats);
   }
 
   private synchronizeMouseTrackingState(): boolean {

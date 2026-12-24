@@ -137,8 +137,9 @@ API names refs literally, a bare name resolves to the bound remote's copy
 (`origin/main`, what the pull request compares against) and to the local branch
 only when the remote has none, an explicit `refs/heads/` choice stays local, and
 a base outside the bound remote is not a comparison this repository can make. A
-chosen base that no longer resolves, or a candidate naming the branch or its own
-remote copy, gives way to the next. The toolbars use
+chosen base that no longer resolves, or one naming the local branch itself,
+gives way to the next; a detected candidate naming the branch or its own remote
+copy also gives way, while an explicit choice of that remote copy is kept. The toolbars use
 `packages/ui/src/components/views/git/BranchComparisonSelector.tsx` to select or
 change the base directly; its Automatic item drops the choice. Walkthrough allows selecting Branch before a base is
 known and waits for a valid choice before loading or generating. Opening
@@ -206,7 +207,9 @@ for that one file as the provider has it: the base side at the PR's merge base, 
 head side at the PR head. This is how the comparison view expands collapsed
 context for a PR: its patch arrives at fixed context and its commits may not be
 on disk, so the working tree is never read. Files above 5 MB answer `413`
-(`code: 'file-too-large'`).
+(`code: 'file-too-large'`). With `binary=true` the sides are `data:` URLs, and
+`originalBlob` / `modifiedBlob` carry their Git blob ids (`null` for a side without
+one), which the client matches to the `index` line of the patch it shows.
 
 ## No truncation
 
@@ -290,6 +293,12 @@ with no usable login (OpenCode's catalog reports the model as not enabled).
 present it as selected, and generation maps the same code to HTTP 401. The UI
 disables Generate and keeps the picker on authenticated providers only — it does
 not surface a raw auth error or a special login blocker for this case.
+
+A folder trust refusal during model resolution is its own readiness
+(`reason: 'trust-required'`, with the refused directory) rather than `no-model`:
+the catalog answer never arrived, and the panel can offer the trust prompt for
+that folder instead of telling the user to sign in. A folder that loses trust
+after readiness refuses generation with the same code and directory (HTTP 403).
 
 ## Output language
 

@@ -177,6 +177,42 @@ describe('core-routes', () => {
 
     await request(createApp()).get('/api/diagnostics/opencode-load').set('X-Forwarded-For', '127.0.0.1').expect(403);
   });
+
+  it('marks conversation-only rewind pending during startup/restart and advertises it only once OpenCode is ready', async () => {
+    let snapshot = { openCodeRunning: false, opencodeBinarySource: null, opencodeLaunchWrapperType: null };
+    let upstreamSupport = false;
+    const app = express();
+    registerServerStatusRoutes(app, {
+      process,
+      openchamberVersion: '1.2.3',
+      runtimeName: 'web',
+      getHealthSnapshot: () => snapshot,
+      readConversationRewindSupport: async () => upstreamSupport,
+      gracefulShutdown: vi.fn(),
+    });
+
+    const starting = await request(app).get('/api/version').expect(200);
+    expect(starting.body.compatibility.capabilities).toContain('api.runtime-url.v1');
+    expect(starting.body.compatibility.capabilities).not.toContain('api.session-revert-conversation-only.v1');
+    expect(starting.body.compatibility.pendingCapabilities).toEqual(['api.session-revert-conversation-only.v1']);
+
+    snapshot = { openCodeRunning: true, opencodeBinarySource: 'external', opencodeLaunchWrapperType: null };
+    const stock = await request(app).get('/api/version').expect(200);
+    expect(stock.body.compatibility.capabilities).not.toContain('api.session-revert-conversation-only.v1');
+    expect(stock.body.compatibility.pendingCapabilities).toEqual([]);
+
+    upstreamSupport = true;
+    const capable = await request(app).get('/api/version').expect(200);
+    expect(capable.body.compatibility.capabilities).toContain('api.session-revert-conversation-only.v1');
+
+    snapshot = { openCodeRunning: true, opencodeBinarySource: 'bundled', opencodeLaunchWrapperType: 'bundled-server' };
+    const extended = await request(app).get('/api/version').expect(200);
+    expect(extended.body.compatibility.capabilities).toContain('api.session-revert-conversation-only.v1');
+    expect(extended.body.compatibility.pendingCapabilities).toEqual([]);
+    const health = await request(app).get('/health').expect(200);
+    expect(health.body.compatibility.capabilities).toContain('api.session-revert-conversation-only.v1');
+    expect(health.body.compatibility.pendingCapabilities).toEqual([]);
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -417,6 +453,28 @@ describe('core-routes', () => {
     const hook = `/api/hooks/${'a'.repeat(22)}`;
     await request(app).post(hook).set('Sec-Fetch-Site', 'cross-site').expect(204);
     await request(app).post(`${hook}/extra`).set('Sec-Fetch-Site', 'cross-site').expect(403);
+  });
+
+  it('accepts writes from the built-in browser preview only on a development server', async () => {
+    const post = (origin, devFlags) => {
+      vi.stubEnv('OPENCHAMBER_ALLOW_DEV_ORIGINS', '');
+      vi.stubEnv('OPENCHAMBER_ELECTRON_DEV', '');
+      for (const flag of devFlags) vi.stubEnv(flag, '1');
+      const app = express();
+      registerCommonRequestMiddleware(app, { express });
+      app.use((_req, res) => res.sendStatus(204));
+      return request(app).post('/api/terminal/create').set('Host', 'localhost:3000').set('Origin', origin);
+    };
+    const preview = 'http://openchamber-preview.localhost:42889';
+    try {
+      for (const flag of ['OPENCHAMBER_ALLOW_DEV_ORIGINS', 'OPENCHAMBER_ELECTRON_DEV']) {
+        await post(preview, [flag]).expect(204);
+        await post('http://app.localhost:42889', [flag]).expect(403);
+      }
+      await post(preview, []).expect(403);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('requires a verified bearer for untrusted browser writes', async () => {
@@ -1007,6 +1065,21 @@ describe('core-routes', () => {
       .send({ pairingId: 'pair_rate', secret: 'wrong-after-reset' })
       .expect(400, { error: 'Invalid or expired pairing session' });
     expect(dependencies.clientPairingRuntime.redeemPairingSession).toHaveBeenCalledTimes(11);
+  });
+
+  it('counts oversized pairing ids from one address in a single bucket', async () => {
+    const { app, dependencies } = createPairingRouteApp();
+    dependencies.clientPairingRuntime.redeemPairingSession.mockRejectedValue(new Error('Invalid or expired pairing session'));
+    const redeem = (pairingId) => request(app)
+      .post('/api/client-auth/pairing/redeem')
+      .send({ pairingId, secret: 'wrong' });
+
+    for (let index = 0; index < 10; index += 1) {
+      await redeem(`${index}-${'x'.repeat(1000)}`).expect(400, { error: 'Invalid or expired pairing session' });
+    }
+
+    await redeem(`10-${'x'.repeat(1000)}`).expect(429, { error: 'Invalid or expired pairing session' });
+    await redeem(`pair_${'a'.repeat(24)}`).expect(400, { error: 'Invalid or expired pairing session' });
   });
 
   describe('account connect grant redeem', () => {

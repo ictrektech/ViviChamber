@@ -21,6 +21,7 @@ for (const [key, value] of Object.entries({
   InputEvent: browser.InputEvent,
   KeyboardEvent: browser.KeyboardEvent,
   ResizeObserver: browser.ResizeObserver,
+  MutationObserver: browser.MutationObserver,
   getComputedStyle: browser.getComputedStyle.bind(browser),
   requestAnimationFrame: browser.requestAnimationFrame.bind(browser),
   cancelAnimationFrame: browser.cancelAnimationFrame.bind(browser),
@@ -140,6 +141,20 @@ describe('SidebarHeader', () => {
     expect(items).not.toContain('Show other machines');
     for (const page of ['Issues and PRs', 'Scheduled tasks', 'Archive', 'Stats', 'Overview']) expect(items).not.toContain(page);
     expect(items.some((item) => item?.startsWith('Customize sections'))).toBe(false);
+  });
+
+  test('worktree sessions are grouped until the display menu ungroups them, and worktree naming stays a separate choice', async () => {
+    const initial = useSessionDisplayStore.getState();
+    const entry = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.trim() === label);
+    try {
+      expect(initial.groupWorktreeSessions).toBe(true);
+      await render(<SidebarHeader {...baseProps} />);
+      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Display mode"]')?.click());
+      await act(async () => entry('Group sessions in worktrees')?.click());
+      expect(useSessionDisplayStore.getState()).toMatchObject({ groupWorktreeSessions: false, worktreeNameByBranch: initial.worktreeNameByBranch });
+    } finally {
+      await act(async () => useSessionDisplayStore.setState(initial));
+    }
   });
 
   test('When a hidden machine is offline then the display menu should still offer to show it', async () => {

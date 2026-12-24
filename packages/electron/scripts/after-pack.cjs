@@ -39,6 +39,7 @@ module.exports = async (context) => {
     fs.writeFileSync(config, 'updaterCacheDirName: vivichamber-updater\n');
   }
   if (context.electronPlatformName !== 'darwin') return;
+  require('./build-mac-vibrancy.cjs')(resourcesPath, Arch[context.arch]);
 
   const executablePath = path.join(contentsPath, 'MacOS', appInfo.productFilename);
   setExecutableUuid(executablePath, appInfo.id);

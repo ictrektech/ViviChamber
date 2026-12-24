@@ -13,7 +13,8 @@ import { getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-sw
 import { formatMessage, useI18nStore } from '@/lib/i18n';
 import { getDefaultTheme } from '@/lib/theme/themes';
 import { isRunnableLanguage } from '@/lib/opencode/reply-command';
-import { getExternalFaviconUrl, isLoopbackHttpUrl } from '@/lib/url';
+import { isLoopbackHttpUrl } from '@/lib/url';
+import { LINK_ICON_CLASS, linkIcon, mountLinkIcon } from '../../../markdown/linkIcon';
 import { claimGuestIdentifier, guestLinksVersion } from '@/lib/guests/links';
 import { useGuestScopeStore } from '@/lib/guests/folders';
 import { guestInWindow, subscribeGuests } from '@/lib/guests/machine-store';
@@ -41,6 +42,8 @@ import { MarkdownDiff } from '../../../markdown/MarkdownDiff';
 import { alertTitleKey } from '../../../markdown/markdownAlertPresentation';
 import { hastString } from '../../../markdown/hastProperty';
 import { plainCodeLines, singleCodeBlock, syncCodeLines, type LiveCode } from './nativeCodeBlock';
+import { plainParagraphTextNode, singlePlainParagraphText, updatePlainParagraph } from './plainParagraph';
+import { subscribeAppearance } from './markdownAppearance';
 import { createCodeActions, syncCommandHosts } from './nativeCodeActions';
 import { markdownAlertKind } from '../../../markdown/remarkAlerts';
 import { fenceReplyUiBlocks, loadProgramCheck, needsProgramCheck } from '../../../uiBlocks/taggedBlocks';
@@ -49,11 +52,12 @@ import type { IslandHandle, IslandSink } from '../islandHub';
 import {
   RunnableCodeIsland, NativeMarkdownIslands, type IslandEntry, type IslandRenderState,
 } from './markdownIslands';
+import { markdownInlineWidgetLink } from '../../../markdown/markdownInlineWidget';
 import { renderHast, writeHastProperties } from './markdownDom';
 
 export interface NativeMarkdownOptions extends Pick<MarkdownContentProps,
   'variant' | 'className' | 'mode' | 'mediaMode' | 'directory' | 'sessionId' | 'enableFileReferences'
-  | 'disableLinkSafety' | 'onShowPopup' | 'theme' | 'uiBlocks' | 'svgFences' | 'literalText' | 'guestLinks'
+  | 'disableLinkSafety' | 'onShowPopup' | 'theme' | 'uiBlocks' | 'svgFences' | 'literalText' | 'guestLinks' | 'inlineWidgets'
 > {
   messageId: string;
   unsettledPart?: boolean;
@@ -75,6 +79,7 @@ interface Block {
   navigation: boolean;
   codeNavigation: number;
   code?: LiveCode;
+  plainText?: Text;
 }
 
 
@@ -86,34 +91,6 @@ const fileMetadata = (element: HTMLElement, raw: string, path: string | null) =>
   'data-openchamber-file-path': path ?? undefined,
 });
 const translate: MarkdownActions['t'] = (key, params) => formatMessage(useI18nStore.getState().dictionary, key, params);
-
-type AppearanceObserver = { wrap(): void; locale(): void };
-const appearanceObservers = new Set<AppearanceObserver>();
-let stopAppearance: (() => void) | undefined;
-
-function subscribeAppearance(observer: AppearanceObserver): () => void {
-  appearanceObservers.add(observer);
-  if (!stopAppearance) {
-    const wrap = useUIStore.subscribe((next, previous) => {
-      if (next.codeBlockLineWrap !== previous.codeBlockLineWrap || next.tableCellWrap !== previous.tableCellWrap) {
-        for (const listener of appearanceObservers) listener.wrap();
-      }
-    });
-    const locale = useI18nStore.subscribe((next, previous) => {
-      if (next.dictionary !== previous.dictionary) {
-        for (const listener of appearanceObservers) listener.locale();
-      }
-    });
-    stopAppearance = () => { wrap(); locale(); };
-  }
-  return () => {
-    appearanceObservers.delete(observer);
-    if (appearanceObservers.size === 0) {
-      stopAppearance?.();
-      stopAppearance = undefined;
-    }
-  };
-}
 
 function mediaInside(node: HastElement): boolean {
   return ['img', 'picture', 'source', 'video'].includes(node.tagName)
@@ -203,6 +180,14 @@ export class NativeMarkdownView {
     this.unsubscribe = () => { unsubscribeAppearance(); unsubscribeRuntime(); unsubscribeGuests?.(); unsubscribeGuestScope?.(); };
   }
 
+  get blockCount(): number {
+    return this.blocks.length;
+  }
+
+  get lastBlock(): HTMLElement | null {
+    return this.blocks.at(-1)?.wrapper ?? null;
+  }
+
   private writeSyntaxVars(): void {
     for (const [key, value] of Object.entries(getMarkdownSyntaxVars(this.theme))) {
       this.element.style.setProperty(key, value);
@@ -259,12 +244,9 @@ export class NativeMarkdownView {
         this.element.replaceChildren(this.root);
         changed = true;
       }
-      let cursor = this.root.firstChild;
       for (let index = 0; index < sources.length; index += 1) {
         const source = sources[index];
         const previousBlock = this.blocks[index];
-        const previousEnd = previousBlock?.nodes.at(-1);
-        if (previousEnd) cursor = previousEnd.nextSibling;
         if (previousBlock?.source === source) continue;
         if (split && previousBlock && index < sources.length - 1
           && previousBlock.source.trimEnd() === source.trimEnd()
@@ -277,8 +259,24 @@ export class NativeMarkdownView {
           changed = true;
           continue;
         }
+        if (split && previousBlock?.plainText && !isInvisibleText(source) && updatePlainParagraph(
+          previousBlock.plainText, source,
+          streaming && !this.options.guestLinks?.length && !this.options.literalText,
+          (textSource) => parseMarkdownTree(textSource, this.processing).children,
+        )) {
+          previousBlock.source = source;
+          changed = true;
+          continue;
+        }
         const block = this.build(source, split, incomplete, previousBlock?.wrapper ?? null);
         if (previousBlock) this.removeBlock(previousBlock, block.wrapper);
+        let cursor: Node | null = null;
+        if (index + 1 < this.blocks.length && !previousBlock?.wrapper && block.wrapper) {
+          let before = index - 1;
+          while (before >= 0 && !this.blocks[before].wrapper) before--;
+          const anchor = this.blocks[before]?.wrapper;
+          cursor = anchor ? anchor.nextSibling : this.root.firstChild;
+        }
         for (const node of block.nodes) {
           if (node.parentNode !== this.root) this.root.insertBefore(node, cursor);
         }
@@ -336,7 +334,7 @@ export class NativeMarkdownView {
         ? (source) => confirmCodePaths(source, this.directory, this.isVSCode ? 40 : 80, confirmFile)
         : undefined,
     });
-    const { sessionId, messageId, guestLinks } = this.options;
+    const { sessionId, messageId, guestLinks, inlineWidgets } = this.options;
     const plugins: PluginConfig = { code, math: markdownMath, cjk: getMarkdownCjk(false), renderers: markdownLanguageRenderers };
     syncAttribute(this.root, 'data-oc-file-references', fileReferences ? 'enabled' : 'disabled');
     return {
@@ -352,6 +350,7 @@ export class NativeMarkdownView {
         svgFences: Boolean(this.options.svgFences),
         disableLinkSafety: this.options.disableLinkSafety ?? this.options.user,
         guestLinks: guestLinks?.length ? guestLinks : null,
+        inlineWidgets: inlineWidgets?.length ? inlineWidgets : null,
         chatTableExpansion: !this.options.user && this.variant === 'assistant',
         theme: this.theme,
         mermaidControls: defaultMermaidControls,
@@ -454,6 +453,9 @@ export class NativeMarkdownView {
       wrapper.replaceChildren(fragment);
       block.wrapper = wrapper;
       block.nodes = [wrapper];
+      if (block.entries.length === 0 && !block.navigation && !block.code && singlePlainParagraphText(tree.children) !== null) {
+        block.plainText = plainParagraphTextNode(wrapper) ?? undefined;
+      }
     } else {
       block.nodes = Array.from(fragment.childNodes);
     }
@@ -527,7 +529,7 @@ export class NativeMarkdownView {
       };
       const activate = (event: MouseEvent | KeyboardEvent) => {
         if (path) {
-          activateMarkdownFile(event, (external) => { void this.actions?.openFile(raw, path ?? undefined, external); });
+          activateMarkdownFile(event, (external) => { void this.actions?.openTapped(raw, () => block.active, 'path', external, path); });
         } else if (!('key' in event) && this.state?.presentation.fileNavigation && !this.state.presentation.fileReferences) {
           activateTappedInlineCode(event, () => { void this.actions?.openTapped(raw, () => block.active && code.isConnected); });
         }
@@ -557,7 +559,7 @@ export class NativeMarkdownView {
     }
     if (route.extensionInstall || mediaInside(node) || (
       presentation.loopbackPreview && this.directory && isLoopbackHttpUrl(href)
-    )) {
+    ) || markdownInlineWidgetLink(presentation.inlineWidgets, href, route)) {
       this.renderIsland(parent, node, block, incomplete, 'span');
       return;
     }
@@ -608,15 +610,13 @@ export class NativeMarkdownView {
       this.renderChildren(link, node, block, incomplete);
     }
     const favicon = route.external && node.properties.dataOcReference === undefined && node.properties.dataOcBareLink === undefined
-      ? getExternalFaviconUrl(href) : null;
-    const frame = favicon ? el('span', 'me-1 inline-flex size-[18px] items-center justify-center rounded border border-[var(--border)] bg-[var(--interactive-hover)] align-middle', {
+      ? linkIcon(href) : null;
+    const frame = favicon ? el('span', LINK_ICON_CLASS, {
       'data-message-image-export-exclude': 'true',
     }) : null;
-    let failed = false;
     if (frame && favicon) {
-      const img = el('img', 'size-3.5 rounded-sm', { src: favicon, alt: '', 'aria-hidden': 'true', loading: 'lazy', decoding: 'async' });
-      img.addEventListener('error', () => { failed = true; frame.remove(); });
-      frame.append(img);
+      const cleanup = mountLinkIcon(frame, favicon);
+      if (cleanup) block.cleanup.push(cleanup);
       parent.appendChild(frame);
     }
     parent.appendChild(link);
@@ -626,7 +626,7 @@ export class NativeMarkdownView {
       if (!current) return;
       path = null;
       fileMetadata(link, '', null);
-      if (frame && !failed && !frame.parentNode) link.before(frame);
+      if (frame && !frame.parentNode) link.before(frame);
       const { probeHref } = classifyMarkdownHref(href, current, this.actions?.revealPath ?? null);
       const probe = probeHref ? href : label;
       const kind = probeHref ? 'href' : 'path';
@@ -778,7 +778,7 @@ export class NativeMarkdownView {
       const target = event.target.closest('[data-openchamber-file-link="true"]');
       const raw = target?.getAttribute('data-openchamber-file-ref');
       if (raw) activateMarkdownFile(event, (external) => {
-        void this.actions?.openFile(raw, target?.getAttribute('data-openchamber-file-path') ?? undefined, external);
+        void this.actions?.openTapped(raw, () => block.active, 'path', external, target?.getAttribute('data-openchamber-file-path'));
       });
     };
     if (!this.options.user) {

@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import { settingsDict } from './de.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { machineWorkI18n } from './machine-work.i18n';
@@ -28,6 +29,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -36,14 +38,17 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -68,6 +73,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -93,6 +99,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -239,6 +246,7 @@ export const dict = {
   'gitView.publish.cancelled': 'Push abgebrochen. Es wurde nichts gesendet.',
   'gitView.publish.succeeded': 'Gepusht',
   ...linearIssuePickerI18n.de,
+  ...tourI18n.de,
   ...machineWorkI18n.de,
   ...referencePickerI18n.de,
   ...repositoryDiscussionsI18n.de,
@@ -267,6 +275,7 @@ export const dict = {
   ...updateCheckErrorsI18n.de,
   ...secretRequestI18n.de,
   ...folderGoneI18n.de,
+  ...windowTransparencyFailureI18n.de,
   ...questionsInChatI18n.de,
   ...sessionNoticesI18n.de,
   ...settingsHintsI18n.de,
@@ -275,14 +284,17 @@ export const dict = {
   ...sessionWarmingI18n.de,
   ...sessionCostI18n.de,
   ...connectionHeartbeatI18n.de,
+  ...scheduledTaskProjectsI18n.de,
   ...machineUsageI18n.de,
   ...openCodeProxyI18n.de,
   ...workStatusAccountsI18n.de,
+  ...workStatusLayoutI18n.de,
   ...compactionSettingsI18n.de,
   ...usageAccountSourceI18n.de,
   ...heapSnapshotI18n.de,
   ...consoleBudgetsI18n.de,
   ...imageToolI18n.de,
+  ...openCodeVoiceI18n.de,
   ...sharePagesI18n.de,
   ...receivedPagesI18n.de,
   ...accountPagesI18n.de,
@@ -305,6 +317,7 @@ export const dict = {
   ...worktreeArchiveI18n.de,
   ...operatorChildrenI18n.de,
   ...leadI18n.de,
+  ...squadI18n.de,
   ...syncedItemsI18n.de,
   ...omniSearchI18n.de,
   ...overviewI18n.de,
@@ -330,6 +343,7 @@ export const dict = {
   ...markdownGithubI18n['de'],
   ...autocompleteScopeI18n['de'],
   ...chatExchangeI18n['de'],
+  ...pinnedRowI18n['de'],
   ...integrateConflictI18n['de'],
   ...workflowsI18n['de'],
   ...workflowsPanelI18n['de'],
@@ -622,6 +636,8 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetHint': 'Wartet in der Nachrichtenwarteschlange, bis die Sitzung inaktiv ist. Standardwerte beibehalten übernimmt die Auswahl der Zielsitzung.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'Die Sitzungen dieses Projekts konnten nicht geladen werden.',
   'sessions.scheduledTasks.editor.targetRetry': 'Erneut versuchen',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'Die Modelle und Agenten für Chats konnten nicht geladen werden.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'Dieses Projekt wurde entfernt, daher können seine Modelle und Agenten nicht geladen werden.',
   'sessions.scheduledTasks.editor.targetRequired': 'Wählen Sie eine Zielsitzung.',
   'sessions.scheduledTasks.editor.target.search': 'Sitzungen suchen',
   'sessions.scheduledTasks.editor.target.empty': 'Dieses Projekt hat keine Sitzungen.',
@@ -751,6 +767,7 @@ export const dict = {
   'sessions.sidebar.activity.chatsEmpty': 'Noch keine Chats.',
   'sessions.sidebar.timeline.noSessionsYet': 'Noch keine Sitzungen',
   'chat.chatInput.chooseProject': 'Projekt auswählen',
+  'chat.chatInput.noProject': 'Kein Projekt',
   'sessions.switcher.openAria': 'Sitzungswechsler öffnen',
   'header.sessionTabs.stripAria': 'Offene Sitzungen',
   'header.sourceControl.connectedWithLogin': '{provider}: {login}',
@@ -885,8 +902,6 @@ export const dict = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}" wird zusammen mit {count} Unterordnern gelöscht. Sitzungen darin werden nicht gelöscht.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" wird gelöscht. Sitzungen darin werden nicht gelöscht.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" wird dauerhaft gelöscht.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count} Sitzung konnte nicht gelöscht werden.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count} Sitzungen konnten nicht gelöscht werden.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'Alle Sitzungen vom {dateLabel} entfernt.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Bitte versuchen Sie es in einem Moment erneut.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'Dies entfernt den ausgewählten Worktree.',
@@ -909,6 +924,7 @@ export const dict = {
   'sessions.sidebar.session.unshare.error': 'Sitzung kann nicht mehr geteilt werden',
   'sessions.sidebar.session.delete.success': 'Sitzung gelöscht',
   'sessions.sidebar.session.delete.error': 'Fehler beim Löschen der Sitzung',
+  'sessions.sidebar.session.delete.undo': 'Rückgängig',
   'sessions.sidebar.session.archive.success': 'Sitzung archiviert',
   'sessions.sidebar.session.archive.undo': 'Rückgängig',
   'sessions.sidebar.session.archive.error': 'Fehler beim Archivieren der Sitzung',
@@ -964,7 +980,6 @@ export const dict = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'Archivierte Sitzungen im Ordner {folderName} löschen',
   'sessions.sidebar.folderItem.deleteFolderAria': 'Ordner {folderName} löschen',
   'sessions.sidebar.folderItem.emptyFolder': 'Leerer Ordner',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Verknüpfte Sitzung',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Verknüpfte Sitzungen',
   'sessions.sidebar.sessionDialogs.delete.note': 'Worktree-Verzeichnisse bleiben unverändert. Untersitzungen, die mit den ausgewählten Sitzungen verknüpft sind, werden ebenfalls entfernt.',
@@ -996,6 +1011,7 @@ export const dict = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'Worktree-Pfad nicht verfügbar.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': 'Nicht committete Änderungen werden verworfen.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': 'Nicht committete Änderungen konnten nicht geprüft werden. Sie gehen verloren.',
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': 'Nicht gepushte Commits in {paths} gehen verloren.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'Entfernten Branch löschen',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'Informationen zum entfernten Branch nicht verfügbar',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'Lokalen Branch löschen',
@@ -1184,6 +1200,7 @@ export const dict = {
   'gitView.history.renamedNoDiff': 'Umbenannte Datei — Diff nicht unterstützt',
   'gitView.history.renderDiffAnyway': 'Dennoch rendern',
   'gitView.history.title': 'Verlauf',
+  'gitView.list.title': 'Liste',
   'gitView.graph.title': 'Graph',
   'gitView.integrate.checking': 'Überprüfe…',
   'gitView.integrate.cherryPickAbortedToast': 'Cherry-pick abgebrochen',
@@ -2425,7 +2442,7 @@ export const dict = {
   'chat.commandAutocomplete.command.featurePlanDescription': 'Starte eine geführte, hin und her gehende Planungssitzung für eine neue Funktion.',
   'chat.commandAutocomplete.command.craftGoalDescription': 'Verwandelt eine Idee oder Aufgabe in ein klares, überprüfbares Ziel.',
   'chat.chatInput.toast.craftGoalFailed': 'Fehler beim Starten der Ziel-Erstellung',
-  'chat.commandAutocomplete.command.catchUpDescription': 'Kontext wiederherstellen: Was du getan hast und wo du weitermachen sollst.',
+  'chat.commandAutocomplete.command.catchUpDescription': 'Im neuen Chat laufende Arbeit anzeigen. Im bestehenden Chat kann der Agent Änderungen pushen, PRs und Issues schließen und den Chat als erledigt markieren.',
   'chat.commandAutocomplete.command.debugDescription': 'Geführte Ursachenforschung für einen Fehler, bevor eine Lösung vorgeschlagen wird.',
   'chat.commandAutocomplete.command.weighDescription': 'Zwei bis drei Ansätze mit Kompromissen und einer Empfehlung bewerten, bevor du dich entscheidest.',
   'chat.commandAutocomplete.command.btwDescription': 'Stelle eine Neben-Frage in einer temporären Kind-Sitzung, ohne diesen Chat zu unterbrechen.',
@@ -2497,7 +2514,9 @@ export const dict = {
   'chat.questionCard.noLongerPending': 'Diese Frage wartet nicht mehr auf eine Antwort.',
   'chat.questionCard.tryAgain': 'Bitte versuchen Sie es in einem Moment erneut.',
   'chat.textSelection.toast.noProject': 'Kein Projekt für diese Sitzung gefunden',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Hier gibt es kein passendes Projekt, in dem diese Notiz gespeichert werden kann',
   'chat.textSelection.toast.addToNotesFailed': 'Fehler beim Hinzufügen zu Notizen',
+  'chat.textSelection.toast.addToNotesTooLong': 'Die Auswahl ist länger als {limit} Zeichen. Wählen Sie weniger Text aus.',
   'chat.textSelection.toast.addToNotesSuccess': 'Ausgewählter Text zu Notizen hinzugefügt',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Zusammenfassung der Auswahl nicht möglich, ausgewählter Text wurde zu Notizen hinzugefügt',
   'chat.textSelection.actions.read': 'Vorlesen',
@@ -2563,6 +2582,7 @@ export const dict = {
   'chat.messageBody.tts.stopSpeaking': 'Sprache stoppen',
   'chat.messageBody.tts.readAloud': 'Vorlesen',
   'chat.messageBody.tts.readAloudWithProvider': 'Vorlesen ({provider} Stimme)',
+  'chat.messageBody.tts.nothingToRead': 'Nichts zum Vorlesen. Codeblöcke und Links werden übersprungen.',
   'planView.tts.readAloud': 'Plan vorlesen',
   'planView.tts.stopSpeaking': 'Sprache stoppen',
   'filesView.tts.readAloud': 'Datei vorlesen',
@@ -2590,6 +2610,19 @@ export const dict = {
   'chat.chatInput.placeholder.chat': 'Planen, bauen oder fragen. @ zum Erwähnen, $ für Fähigkeiten, / für Befehle',
   'chat.chatInput.placeholder.chatCompact': 'Planen, bauen oder fragen',
   'chat.chatInput.placeholder.selectSession': 'Sitzung auswählen oder erstellen, um zu chatten',
+  'voice.chat.mode': 'Gespräch',
+  'voice.chat.starting': 'Startet…',
+  'voice.chat.speaking': 'Du sprichst',
+  'voice.chat.reading': 'Agent spricht',
+  'voice.chat.working': 'Agent arbeitet',
+  'voice.chat.failed': 'Audiofehler. Erneut versuchen.',
+  'voice.chat.paused': 'Mikro aus',
+  'voice.chat.listening': 'Höre zu · Auto-Versand',
+  'voice.chat.stop': 'Agent stoppen',
+  'voice.chat.mute': 'Stumm',
+  'voice.chat.resume': 'Fortsetzen',
+  'voice.chat.end': 'Beenden',
+  'voice.chat.switchHere': 'Hier sprechen',
   'chat.dictation.start': 'Dictation starten',
   'chat.dictation.overlayAria': 'Dictation',
   'chat.dictation.downloadingModel': 'Sprachmodell wird heruntergeladen...',
@@ -2774,6 +2807,8 @@ export const dict = {
   'chat.modelControls.customPrompt': 'Benutzerdefinierte Eingabeaufforderung',
   'chat.modelControls.selectModel': 'Modell auswählen',
   'chat.modelControls.thinking': 'Denken',
+  'chat.modelControls.copyId': 'Modell-ID kopieren',
+  'chat.modelControls.idCopied': 'Modell-ID kopiert',
   'chat.modelControls.inheritedVariantTooltip': 'Denken: {variant}, Standard für dieses Modell',
   'chat.modelControls.rememberedVariantTooltip': 'Denken: {variant}, zuletzt mit diesem Modell verwendet',
   'chat.modelControls.default': 'Standard',
@@ -3338,6 +3373,7 @@ export const dict = {
   'updateDialog.fallback.runAsRoot': 'Auf dem Server als root ausführen:',
   'updateDialog.error.npmPermissionDenied': 'Kein Schreibzugriff auf {directory}.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} ist verfügbar. Aktualisiere es auf dem Computer, auf dem es läuft.',
+  'updateDialog.containerInstall': 'OpenChamber {version} ist verfügbar. Dieser Server läuft in einem Container, und OpenChamber kann nicht sicherstellen, dass er nach einem Update wieder startet. Aktualisiere ihn auf dem Computer, auf dem der Container läuft: Lade oder baue ein Image mit der neuen Version und erstelle den Container neu. Wenn OpenChamber im Container mit einem Paketmanager installiert wurde, installiere die neue Version mit diesem Paketmanager über docker exec und führe dann docker restart aus.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} benötigt OpenCode {required}. Dieser Server hat {current}. Aktualisiere zuerst OpenCode.',
   'updateDialog.actions.copyCommand': 'Befehl kopieren',
   'updateDialog.actions.copied': 'Kopiert!',
@@ -3485,6 +3521,7 @@ export const dict = {
   'contextFileOpen.failure.tooLargeSize': 'Größer als {limit} · {size}',
   'contextFileOpen.failure.missing': '{name} wurde nicht gefunden',
   'contextFileOpen.failure.unreadable': '{name} konnte nicht geöffnet werden',
+  'contextFileOpen.failure.ambiguous': 'Mehr als eine Datei passt zu {name}',
   'quota.window.5h': '5-Stunden-Limit',
   'quota.reset.inDuration': 'in {duration}',
   'quota.reset.lessThanMinute': 'weniger als eine Minute',
@@ -3524,6 +3561,7 @@ export const dict = {
   'chat.message.context.codeCommentFile': 'Kommentar zu {file}',
   'chat.message.context.chatQuote': 'Zitat aus einer früheren Nachricht',
   'chat.message.context.showQuoteSource': 'In der ursprünglichen Nachricht zeigen',
+  'chat.message.context.jumpToUserMessage': 'Zur Benutzernachricht springen',
   'chat.message.context.fileQuote': 'Auswahl aus {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Chat-Zitate entfernen',
   'chat.chatInput.contextPreview.edit': 'Kommentar bearbeiten',
@@ -3742,6 +3780,8 @@ export const dict = {
   'walkthrough.export.menuAria': 'Walkthrough exportieren',
   'walkthrough.blocked.noModel.title': 'Kein Modell ausgewählt',
   'walkthrough.blocked.noModel.description': 'Wählen Sie zuerst ein Modell aus.',
+  'walkthrough.blocked.trustRequired.title': 'Vertrauen in den Ordner erforderlich',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber kann in {directory} keine Modelle lesen, solange Sie dessen Konfiguration nicht vertrauen. Vertrauen Sie dem Ordner, und prüfen Sie dann erneut.',
   'walkthrough.blocked.emptyDiff.title': 'Kein Diff vorhanden',
   'walkthrough.blocked.emptyDiff.description': 'Es gibt keine Änderungen, die zusammengefasst werden können.',
   'walkthrough.blocked.contextTooSmall.title': 'Kontext zu klein',
@@ -3797,6 +3837,9 @@ export const dict = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} kann keine Bilder lesen. Die Nachricht gibt ihm für {files} einen Dateipfad.',
   'chat.chatInput.toast.textModelImageSaveFailed': "{files} konnten nicht für den Agenten gespeichert werden. Nachricht nicht gesendet. Versuche es erneut oder wähle ein Modell, das diese Dateien lesen kann.",
   'chat.chatInput.toast.imageCopySaveFailed': '{files} konnte nicht gespeichert werden.',
+  'chat.chatInput.uploading': 'Hochladen',
+  'chat.chatInput.toast.fileSaveFailed': 'Fehler beim Hochladen von {files}. Versuche es erneut.',
+  'chat.chatInput.toast.uploadLimit': 'Der Server hat den Upload abgelehnt (413). Wähle eine kleinere Datei oder erhöhe das Upload-Limit auf dem Server oder Reverse-Proxy.',
   'projectActions.actions.autoDiscoverTooltip': 'Entwicklungsserver automatisch finden und starten',
   'onboarding.localSetup.windows.stepInstallWslSuffix': 'WSL installieren',
   'chat.goal.toast.distillFallback': 'Das Ziel überschritt das Limit und konnte nicht verdichtet werden — für die Auswertung wird eine gekürzte Version verwendet',
@@ -3838,14 +3881,11 @@ export const dict = {
   'chat.workStatus.subagent.needsPermission': 'braucht Berechtigung',
   'chat.workStatus.subagent.askedQuestion': 'hat gefragt',
   'chat.workStatus.section.contextBreakdown': 'Kontextquellen',
-  'chat.workStatus.breakdown.skills': 'Skills',
   'chat.workStatus.breakdown.pinnedNote': 'Notiz',
   'chat.workStatus.breakdown.unpin': 'Vom Kontext lösen',
   'chat.workStatus.breakdown.pinnedPlan': 'Plan',
-  'chat.workStatus.breakdown.memory': 'Agenten-Gedächtnis',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} angeheftet',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} angeheftet',
-  'chat.workStatus.breakdown.mcp': 'MCP-Server',
   'chat.workStatus.action.openChanges': 'Änderungen öffnen',
   'chat.workStatus.action.openGit': 'Git-Panel öffnen',
   'chat.workStatus.action.openPr': 'Pull Request öffnen',
@@ -4181,6 +4221,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.worktree.hint': 'Jede Ausführung erhält einen eigenen Worktree und Branch.',
   'sessions.scheduledTasks.editor.check.label': 'Nur ausführen, wenn',
   'sessions.scheduledTasks.editor.check.hint': 'Führt diesen Befehl vor jeder Ausführung im Projektordner aus. Gibt er nichts aus oder endet er mit Code 1, wird die Ausführung übersprungen. Sonst wird seine Ausgabe an den Prompt angehängt.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'Überspringen, wenn die Ausgabe seit dem letzten gesendeten Prompt gleich geblieben ist',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Quell-Branch',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Worktree nach dem Lauf aufräumen',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'Worktree und Branch werden entfernt, wenn der Lauf endet.',

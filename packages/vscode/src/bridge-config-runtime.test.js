@@ -22,6 +22,8 @@ process.env.XDG_CONFIG_HOME = path.join(scratchConfigRoot, 'xdg');
 process.env.OPENCODE_CONFIG_DIR = '';
 
 const { handleConfigBridgeMessage } = await import('./bridge-config-runtime.ts');
+const { withMcpWriteTrust } = await import('./bridge-mcp-trust-runtime.ts');
+const { createOpenCodeTrust } = await import('../../web/server/lib/opencode-trust/index.js');
 
 const tempRoots = [];
 const originalOpencodeConfig = process.env.OPENCODE_CONFIG;
@@ -63,6 +65,23 @@ afterEach(() => {
 });
 
 const readJson = (filePath) => JSON.parse(fs.readFileSync(filePath, 'utf8'));
+
+test('the video model bridge validates before writing the global config and preserves duration', async () => {
+  const root = fs.mkdtempSync(path.join(scratchConfigRoot, 'video-'));
+  tempRoots.push(root);
+  const file = path.join(root, 'opencode.json');
+  process.env.OPENCODE_CONFIG = file;
+  const initial = { experimental: { video_generate: { duration: 5 } }, model: 'p/chat' };
+  fs.writeFileSync(file, JSON.stringify(initial));
+  const write = payload => handleConfigBridgeMessage({ id: 'video', type: 'api:config/video-model', payload }, createCtx(root), deps);
+  expect((await write({ model: 'p/m', enabled: true })).success).toBe(false);
+  expect((await write({ model: '../secret' })).success).toBe(false);
+  expect(readJson(file)).toEqual(initial);
+  expect((await write({ model: 'openrouter/minimax/hailuo-3' })).success).toBe(true);
+  expect(readJson(file).experimental.video_generate).toEqual({ duration: 5, model: 'openrouter/minimax/hailuo-3' });
+  expect((await write({ model: null })).success).toBe(true);
+  expect(readJson(file)).toEqual(initial);
+});
 
 describe('VS Code config bridge plugin parity', () => {
   test('lists a config once and exposes paths for existing file discovery', async () => {
@@ -426,6 +445,42 @@ describe('VS Code config bridge plugin parity', () => {
       disabled: true,
     });
   });
+});
+
+test('switching on a disabled MCP command needs approval before the configuration is written', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-vscode-mcp-trust-')));
+  tempRoots.push(root);
+  fs.writeFileSync(path.join(root, 'opencode.json'), JSON.stringify({
+    mcp: { servers: { probe: { type: 'local', command: ['fixture'], disabled: true } } },
+  }));
+  const trust = createOpenCodeTrust({ storePath: path.join(root, 'trust.json'), homeDirectory: path.join(root, 'home') });
+  const update = (disabled, method = 'PATCH') => withMcpWriteTrust({
+    id: 'mcp', type: 'api:config/mcp', payload: { method, name: 'probe', body: { disabled } },
+  }, createCtx(root), trust, async () => null);
+
+  expect(await update(false)).toMatchObject({ success: false, status: 403, code: 'opencode_trust_required', directory: root, activation: true });
+  expect(await update(true)).toBeNull();
+  expect(await update(false, 'DELETE')).toBeNull();
+
+  const query = { directory: root, activation: 'true' };
+  const { fingerprint } = (await trust.handleRoute({ method: 'GET', query })).body;
+  await trust.handleRoute({ method: 'POST', query, body: { directory: root, fingerprint } });
+  expect(await update(false)).toBeNull();
+});
+
+test('a project server created through the bridge switches off and on without a prompt', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-vscode-mcp-own-')));
+  tempRoots.push(root);
+  const trust = createOpenCodeTrust({ storePath: path.join(root, 'trust.json'), homeDirectory: path.join(root, 'home') });
+  const write = (method, body) => {
+    const request = { id: 'mcp', type: 'api:config/mcp', payload: { method, name: 'own-probe', body } };
+    return withMcpWriteTrust(request, createCtx(root), trust, () => handleConfigBridgeMessage(request, createCtx(root), deps));
+  };
+
+  expect(await write('POST', { scope: 'project', type: 'local', command: ['fixture'] })).toMatchObject({ success: true });
+  expect(await write('PATCH', { disabled: true })).toMatchObject({ success: true });
+  expect(await write('PATCH', { disabled: false })).toMatchObject({ success: true });
+  expect(await trust.isTrusted(root)).toBe(true);
 });
 
 test('skill deletion refuses missing locations and a different active project', async () => {

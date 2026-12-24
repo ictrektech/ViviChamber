@@ -117,7 +117,10 @@ def sign_mac(source, version, arch, dest, keychain, identity, notary, entitlemen
     keychain_flags = ["--keychain", str(keychain)] if keychain else []
 
     def sign(path, permissions=False):
-        flags = ["--entitlements", str(entitlements)] if permissions else []
+        profile = entitlements
+        if path.name in ("MiniSkydive.app", "Freefall.app"):
+            profile = Path("scripts/miniskydive") / (path.stem + ".entitlements")
+        flags = ["--entitlements", str(profile)] if permissions else []
         for attempt in range(3):
             try:
                 run("Sign " + path.name, "codesign", "--force", "--sign", identity, *keychain_flags,

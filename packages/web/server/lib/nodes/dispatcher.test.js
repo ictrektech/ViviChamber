@@ -19,6 +19,7 @@ import { BODY_PATH_FIELDS } from './path-fields.js';
 import { createProjectIdFromKey, nodeKeyOf, refuseNodeDirectory } from './paths.js';
 import { sendToNode } from './transport.js';
 import { projectDelegatedParent } from './projection.js';
+import { createNodeSessions } from './sessions.js';
 
 const NODE = 'a1b2c3d4e5f6';
 const OTHER = '0f0f0f0f0f0f';
@@ -59,9 +60,12 @@ const holders = new Map();
 const conflicts = new Set();
 const onHub = new Set();
 const confirmed = new Map();
+const sessionIndex = createNodeSessions({ host: {}, readHubProjects: async () => [] }).index;
 
+const bounded = [];
 const requester = {
-  request: (_nodeId, { method, path, headers, body }) => new Promise((resolve, reject) => {
+  request: (_nodeId, { method, path, headers, body, signal }) => new Promise((resolve, reject) => {
+    if (signal) bounded.push(path);
     const request = http.request({ host: '127.0.0.1', port: machineServer.address().port, method, path, headers }, (response) => {
       resolve({ status: response.statusCode, headers: response.headers, body: response });
     });
@@ -86,6 +90,7 @@ beforeAll(async () => {
       requester,
     },
     sessions: {
+      index: sessionIndex,
       holderOf: (id) => holders.get(id) ?? null,
       confirmHolder: async (id) => (onHub.has(id) ? null : confirmed.get(id) ?? holders.get(id) ?? null),
       findHolder: async (id) => {
@@ -119,6 +124,18 @@ const send = async (path, { method = 'GET', headers = {}, body } = {}) => {
 const key = (machinePath, nodeId = NODE) => nodeKeyOf(nodeId, machinePath);
 
 describe('routing', () => {
+  it('bounds open pages and wait requests without limiting file reads', async () => {
+    bounded.length = 0;
+    const directory = encodeURIComponent(key('/Users/me/project'));
+    await send(`/api/openchamber/render/later?directory=${directory}&sessionId=ses_1`);
+    await send(`/api/extension-waits?directory=${directory}`);
+    await send(`/api/extension-waits/sessions/ses_remote?directory=${directory}`, { method: 'DELETE' });
+    await send(`/api/file/list?directory=${directory}`);
+    expect(bounded.map((path) => path.split('?')[0])).toEqual([
+      '/api/openchamber/render/later', '/api/extension-waits', '/api/extension-waits/sessions/ses_remote',
+    ]);
+  });
+
   it('leaves a request that names no machine to the host', async () => {
     const answer = await send('/api/session?directory=/Users/me/project');
     expect(answer.status).toBe(299);
@@ -132,6 +149,34 @@ describe('routing', () => {
     const url = new URL(seen.url, 'http://machine');
     expect(url.searchParams.get('directory')).toBe('/Users/me/project');
     expect(url.searchParams.get('path')).toBe('/Users/me/project/src');
+  });
+
+  it('names the machine that answered a status read, over whatever the machine itself says', async () => {
+    const snapshot = { sessions: {}, pending: {}, complete: true, serverTime: 0 };
+    machine.answer = () => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...snapshot, machine: OTHER }) });
+    try {
+      const answer = await send('/api/sessions/status', { headers: { 'x-opencode-directory': key('/srv/repo') } });
+      expect(answer.json()).toEqual({ ...snapshot, machine: NODE });
+    } finally {
+      machine.answer = null;
+    }
+  });
+
+  it('keys wait directories and excludes waits from nested machines', async () => {
+    const wait = { waitId: 'wait_12345678', sessionID: 'ses_remote', directory: '/srv/repo', source: 'timer', extension: 'OpenChamber', title: 'Timer', label: null, args: { minutes: 5 }, startedAt: 1, status: 'waiting' };
+    const waits = [wait, { ...wait, directory: null }, { ...wait, directory: key('/nested', OTHER) }];
+    machine.answer = () => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: 2, waits }) });
+    try {
+      const answer = await send('/api/extension-waits', { headers: { 'x-opencode-directory': key('/') } });
+      expect(answer.json()).toEqual({ revision: 2, waits: [{ ...wait, directory: key('/srv/repo') }, { ...wait, directory: null }] });
+      sessionIndex.observeHostId(wait.sessionID);
+      const corrected = await send('/api/extension-waits', { headers: { 'x-opencode-directory': key('/') } });
+      expect(corrected.json()).toEqual({ revision: 2, waits: [] });
+      const stop = await send(`/api/extension-waits/sessions/${wait.sessionID}`, { method: 'DELETE', headers: { 'x-opencode-directory': key('/') } });
+      expect(stop.status).toBe(409);
+    } finally {
+      machine.answer = null;
+    }
   });
 
   it('translates the directory header and sends it URI-encoded', async () => {
@@ -257,6 +302,8 @@ describe('policy', () => {
     ['PUT', '/api/openchamber/node/satellite/projects', { projects: [] }],
     ['PUT', '/api/openchamber/node/satellite/files', { files: [] }],
     ['POST', '/api/openchamber/node/projects/files', { files: [] }],
+    ['POST', '/api/openchamber/node/secret/answer', { sessionId: 'ses_1', callId: 'call_1', sealed: 'x' }],
+    ['GET', '/api/openchamber/node/secret/fields'],
     ['POST', '/api/openchamber/control', { action: 'session.create', input: { remoteOwner: { sessionId: 'ses_parent' } } }],
     ['POST', '/api/OpenChamber/Control/', { action: 'session.create', input: { requireSlot: false } }],
   ])('reserves %s %s for the internal port', async (method, pathname, payload) => {
@@ -281,6 +328,25 @@ describe('policy', () => {
     expect(JSON.parse(machine.seen[0].body.toString('utf8'))).toEqual(body);
   });
   const directory = `directory=${encodeURIComponent(key('/a'))}`;
+
+  it('checks file policy before asking another machine for a squad attachment', async () => {
+    const open = artifactId => send(`/api/openchamber/control?${directory}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'lead.poolDetails', input: { sessionId: 'lead', poolId: 'pool_1', key: 'build', artifactId } }),
+    });
+    const id = '33e28702-9fb6-4786-b195-e8de67d8b489';
+    vi.stubEnv('OPENCHAMBER_ENTERPRISE_MODE', '1');
+    vi.stubEnv('OPENCHAMBER_ALLOW_REMOTE_MACHINES', '1');
+    try {
+      expect((await open(id)).status).toBe(403);
+      expect(machine.seen).toHaveLength(0);
+      expect((await open()).status).toBe(200);
+      vi.stubEnv('OPENCHAMBER_ALLOW_REMOTE_MACHINE_FILES', '1');
+      expect((await open(id)).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('opens exactly the machine\'s update check and update start, without usage reporting', async () => {
     const check = await send(`/api/openchamber/node/update-check?appType=web&reportUsage=true&installId=abc&${directory}`);
@@ -424,6 +490,14 @@ describe('policy', () => {
       expect(answer.status).toBe(403);
       expect(answer.json().code).toBe('host_only_route');
     }
+  });
+
+  it('keeps environment variables and saved secrets on the hub, whatever directory a request names', async () => {
+    for (const [method, route] of [['GET', '/api/environment'], ['PUT', '/api/environment'], ['PUT', '/api/environment/projects/path_repo'], ['GET', '/api/environment/claude-sign-in']]) {
+      const answer = await send(`${route}?${directory}`, { method });
+      expect([route, answer.status, answer.json().code]).toEqual([route, 403, 'host_only_route']);
+    }
+    expect(machine.seen).toHaveLength(0);
   });
 
   it('sends sign-in operations to the paired machine without exposing the credential collection', async () => {
@@ -595,6 +669,28 @@ describe('git batch answers', () => {
     }
   });
 
+  it('keeps a discovered nested repository on its machine when the Git panel reads its status', async () => {
+    const root = '/Users/me/project';
+    const nested = `${root}/src/code`;
+    machine.answer = (req) => ({
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(req.url.startsWith('/api/fs/git-dirs')
+        ? { path: root, repositories: [{ path: nested, name: 'code' }], complete: true }
+        : { current: 'feature', files: [] }),
+    });
+    try {
+      const query = new URLSearchParams({ directory: key(root), path: key(root) });
+      const listing = (await send(`/api/fs/git-dirs?${query}`)).json();
+      const status = await send(`/api/git/status?directory=${encodeURIComponent(listing.repositories[0].path)}`);
+      expect(status.json().current).toBe('feature');
+      expect(new URL(machine.seen[0].url, 'http://machine').searchParams.get('directory')).toBe(nested);
+      expect(listing).toEqual({ path: key(root), repositories: [{ path: key(nested), name: 'code' }], complete: true });
+    } finally {
+      machine.answer = null;
+    }
+  });
+
   it('keys the projects and worktrees of a project batch', async () => {
     machine.answer = (req) => ({
       status: 200,
@@ -677,6 +773,7 @@ describe('bodies', () => {
     'DELETE /api/git/worktrees', 'POST /api/git/worktrees/teardown', 'POST /api/git/worktrees/archives',
     'POST /api/git/validate-directory', 'POST /api/git/canonicalize-worktree-state', 'POST /api/git/status/batch',
     'POST /api/git/integrate/plan', 'POST /api/git/integrate/abort', 'POST /api/git/projects', 'POST /api/git/project-worktrees',
+    'POST /api/walkthrough/generate', 'POST /api/walkthrough/cancel',
   ].map((entry) => {
     const [method, pathname] = entry.split(' ');
     return { method, pathname, route: BODY_PATH_FIELDS.find((route) => route.method === method && route.pattern.test(pathname)) };

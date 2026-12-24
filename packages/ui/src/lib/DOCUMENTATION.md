@@ -132,7 +132,7 @@ It is already a dependency, but importing it into the chat's eager graph adds 87
 
 ## Ownership
 
-`nativeNotifications.ts` removes the Android and iOS apps' delivered banners for sessions the user has seen, without waiting for the server's clearing push. The desktop shell clears its own through Electron IPC (`desktop.ts`); a browser has no delivered list. `notification-store.ts` checks `nativeSessionBannersAvailable` before it computes any session ids, so web, desktop, VS Code and hosted mobile do no native-only work.
+`nativeNotifications.ts` removes the Android and iOS apps' delivered banners for sessions the user has seen, without waiting for the server's clearing push. The desktop shell clears its own through Electron IPC (`macDesktop.ts`); a browser has no delivered list. `notification-store.ts` checks `nativeSessionBannersAvailable` before it computes any session ids, so web, desktop, VS Code and hosted mobile do no native-only work.
 
 ## Invariants
 
@@ -221,6 +221,7 @@ The library owns shared session metadata readers, runtime transport and credenti
 - `authenticatedAsset` and `assetWithUrlToken` attach a URL auth token only to a URL the active runtime owns: its API origin, its realtime or local proxy origin, and the page origin. An absolute asset URL on any other origin is returned unchanged, because that host must not learn the token.
 - A space directory travels in query or directory headers, including when a caller otherwise names it only in the body. Caller headers remain intact, and the server rejects conflicting directory identities. Header normalization waits until non-Latin-1 values can be encoded; encoded directory hints carry an explicit marker.
 - Custom credentials never follow redirects outside their configured address. Relay requests use the same routing and auth as direct requests, while external URLs use the network. Forwarding an existing `Request` preserves stream bodies without reconstructing a request that needs a duplex option.
+- Direct HTTP uploads that request progress pass the `Blob` to `XMLHttpRequest`. The browser reads the file and reports bytes sent. XHR follows redirects automatically, so requests with custom runtime headers stay on fetch with `redirect: 'error'`. VS Code keeps its fetch bridge. Relay reports bytes as it sends chunks.
 - In-flight coalescing shares only overlapping allowlisted GETs and returns independent response clones. Its key includes directory headers; streams and requests with signals stay independent so cancellation cannot affect another reader. Entries disappear on settlement, and direct and relay transports share this policy.
 - Fetches captured for a retired runtime use their captured transport and never resolve through the active runtime's replacement bridge. Read ownership survives a transport change within one instance, but not an instance switch away and back.
 - Runtime keys use normalized bare-origin spelling and cache only against unchanged raw inputs. Disconnected keys own no persisted client state; VS Code's bridge-only `url:default` is its connected identity. Relay activation precedes token minting because the mint itself needs the tunnel.
@@ -230,6 +231,7 @@ The library owns shared session metadata readers, runtime transport and credenti
 - Rollback remains assigned to its creating runtime. Disconnected owners retain failed cleanup for their next connection without polling.
 - Pairing redeems one one-time secret over the first working transport. Relay trust pins a public P-256 key, retains no private JWK members, preserves endpoint paths, and never persists the one-time infrastructure grant.
 - Desktop host probes check an unauthenticated server identity before sending credentials to a learned LAN address because DHCP can assign it to another machine. HTTPS addresses remain unchanged by LAN discovery; empty discovery cannot erase the stored address.
+- `switchRuntimeEndpoint` closes the relay tunnel unless the call carries a relay descriptor. `keepRelay` is the one exception, for a call that only replaces the credential: the tunnel stays when the address and runtime key are both unchanged, and closes as usual otherwise. A relay runtime's address is the page's own origin, so without its tunnel every request lands on the desktop shell, which answers 503. Callers must ask for it; an address-and-key match alone does not keep the tunnel, because a deliberate move from relay to a direct address may keep both.
 - Relay-capable desktop hosts boot the local UI and race a short direct head start against relay fallback. A late identity-checked direct success changes transport under the same runtime key; an explicit target wins over the default host.
 - Relay probes span transient tunnel reconnects within one total deadline and stop on terminal refusal. Successful callers may take ownership of the live tunnel; other results close it. Displayed latency measures a request on the established tunnel, excluding handshake cost.
 - Host status outlives the switcher and publishes immutable snapshots. Per-host generations and explicit switch results supersede older probes, each answer publishes independently, and only an authoritative configured-host list removes statuses. Snapshots carry which hosts have a probe in flight; a background recheck marks its hosts pending without counting as probing and without marking the cached result stale for a switch, so a periodic recheck neither locks the Refresh control nor turns an instant switch into a check dialog.
@@ -341,3 +343,7 @@ A connect link may carry request headers for an instance behind an auth proxy (`
 `desktopRuntime.ts` reads Electron shell identity and the native alpha-channel
 capability from the preload globals. Shared theme rendering uses that capability
 without importing desktop settings or transport code.
+
+`macDesktop.ts` owns the calls only the macOS shell answers: clearing a
+session's delivered notifications and the check behind the titlebar height
+report.

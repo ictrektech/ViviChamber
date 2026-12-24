@@ -37,7 +37,7 @@ const startMachine = (serverId) => new Promise((resolve) => {
     }
     const body = req.url === '/health' ? { serverId }
       : req.url === '/api/openchamber/node/status' ? { v: 1, serverId, name: 'studio', version: '9.9.9', platform: 'linux', capabilities: [], slots: { total: 1, busy: 0, free: 1 } }
-        : req.url === '/api/openchamber/node/projects' ? { projects: machine.projects ?? [], sidebar: machine.sidebar } : { ok: true };
+        : req.url === '/api/openchamber/node/projects' ? { projects: machine.projects ?? [], sidebar: machine.sidebar, chatsRoots: machine.chatsRoots } : { ok: true };
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   });
   server.listen(0, '127.0.0.1', () => {
@@ -114,12 +114,21 @@ it('reads the project report again when the machine says a worktree or its sideb
       { directory: '/srv/other', worktrees: [] },
     ]));
     machine.sidebar = { sections: [], hiddenSections: ['work'] };
+    machine.chatsRoots = ['/home/me/.config/openchamber/chats'];
     host.rereadProjects(node.id);
     await vi.waitFor(() => expect(host.liveOf(node.id).sidebar).toEqual(machine.sidebar));
+    expect(host.liveOf(node.id).chatsRoots).toEqual(machine.chatsRoots);
     expect(host.liveOf(node.id).projects[0].worktrees).toEqual(lastWorktrees);
     machine.projects = [project([])];
     host.rereadProjects(node.id);
     await vi.waitFor(() => expect(host.liveOf(node.id).projects).toEqual(machine.projects));
+    let changes = 0;
+    const stop = host.onChange(() => { changes += 1; });
+    machine.chatsRoots = ['/srv/chats'];
+    host.rereadProjects(node.id);
+    await vi.waitFor(() => expect(host.liveOf(node.id).chatsRoots).toEqual(['/srv/chats']));
+    expect(changes).toBeGreaterThan(0);
+    stop();
   } finally {
     host.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -312,6 +321,40 @@ it('invalidates cached known machines immediately when setAgents, setAuto, or re
 
     await host.rename(node.id, 'studio-renamed');
     expect((await host.known()).find((entry) => entry.id === node.id)?.name).toBe('studio-renamed');
+  } finally {
+    host.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('names a renamed machine by its new name at once, while the list of known machines is cached', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-machine-name-'));
+  const registry = createNodeRegistry({ directory });
+  const { node } = await registry.add({ name: 'studio', serverId: 'srv', source: 'pairing', routes: [{ kind: 'direct', url: 'http://127.0.0.1:9' }], clientId: 'hub', token: 'oc_client_fixture', last: null });
+  // A clock that never moves keeps the host's list of known machines cached for the whole test.
+  const host = createNodesHost({ registry, hubIdentity: async () => ({ serverId: 'hub', label: 'hub', version: '1' }), controlDirectory: null, installSpec: () => '', relayClient: { appVersion: '1', platform: 'test' }, relay: fakeRelay, isBlocked: () => false, now: () => 0 });
+  try {
+    await host.known();
+    await host.rename(node.id, 'Workshop');
+
+    expect(await host.nameOf(node.id)).toBe('Workshop');
+    expect(await host.nameOf('0123456789ab')).toBe('');
+  } finally {
+    host.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('names no machine while remote machines are blocked', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-machine-name-blocked-'));
+  const registry = createNodeRegistry({ directory });
+  const { node } = await registry.add({ name: 'studio', serverId: 'srv', source: 'pairing', routes: [{ kind: 'direct', url: 'http://127.0.0.1:9' }], clientId: 'hub', token: 'oc_client_fixture', last: null });
+  let blocked = false;
+  const host = createNodesHost({ registry, hubIdentity: async () => ({ serverId: 'hub', label: 'hub', version: '1' }), controlDirectory: null, installSpec: () => '', relayClient: { appVersion: '1', platform: 'test' }, relay: fakeRelay, isBlocked: () => blocked });
+  try {
+    expect(await host.nameOf(node.id)).toBe('studio');
+    blocked = true;
+    expect(await host.nameOf(node.id)).toBe('');
   } finally {
     host.close();
     fs.rmSync(directory, { recursive: true, force: true });

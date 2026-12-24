@@ -21,6 +21,7 @@ import {
 import { handleDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { isIMECompositionEvent } from '@/lib/ime';
 import { Button } from '@/components/ui/button';
+import { CopyModelIdButton } from './CopyModelIdButton';
 import { Input } from '@/components/ui/input';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { MobileSheetRow, MobileSheetSection, PICKER_SECTION_HEADER_CLASS } from '@/components/ui/MobileSheetList';
@@ -648,7 +649,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
         areModelChoicesEqual,
     );
     const latestReplyChoice = useSessionMessagesSelector(
-        currentSessionId ?? '',
+        selection || sessionRecordChoice ? '' : (currentSessionId ?? ''),
         currentSessionDirectory,
         selectLatestReplyModelChoice,
         areModelChoicesEqual,
@@ -850,14 +851,14 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
         selection,
     ]);
 
-    const applyModelSelectionWithVariant = React.useCallback((providerId: string, modelId: string, variant: string | null | undefined, agentNameOverride?: string | null) => {
+    const applyModelSelectionWithVariant = React.useCallback((providerId: string, modelId: string, variant: string | null | undefined, agentNameOverride?: string | null, options?: { recordRecent?: boolean }) => {
         const effectiveAgentName = agentNameOverride ?? resolveLiveAgentName() ?? undefined;
         const result = tryApplyModelSelection(providerId, modelId, effectiveAgentName);
         if (result !== 'applied') {
             return result;
         }
 
-        if (!selection) addRecentModel(providerId, modelId);
+        if (!selection && options?.recordRecent !== false) addRecentModel(providerId, modelId);
         commitVariantSelectionForModel(providerId, modelId, variant, effectiveAgentName);
         return 'applied';
     }, [addRecentModel, commitVariantSelectionForModel, resolveLiveAgentName, tryApplyModelSelection, selection]);
@@ -914,12 +915,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
             candidate: latestLoadedUserChoice,
         })) {
             if (savedSessionModel) {
-                applyModelSelectionWithVariant(
-                    savedSessionModel.providerId,
-                    savedSessionModel.modelId,
-                    resolveModelVariantSelection(savedSessionModel.providerId, savedSessionModel.modelId, { includeInherited: false }),
-                    restoreAgentName,
-                );
+                applyModelSelectionWithVariant(savedSessionModel.providerId, savedSessionModel.modelId, resolveModelVariantSelection(savedSessionModel.providerId, savedSessionModel.modelId, { includeInherited: false }), restoreAgentName, { recordRecent: false });
             }
             recordModel.follow();
             latestLoadedUserChoiceRestoreRef.current = restoreKey;
@@ -944,12 +940,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
             : undefined;
         let restoredVariant: string | null | undefined = savedVariant !== undefined ? savedVariant : historicalVariant;
         if (recordModel.outranksSaved && historicalVariant) restoredVariant = historicalVariant;
-        const applyResult = applyModelSelectionWithVariant(
-            latestLoadedUserChoice.providerID,
-            latestLoadedUserChoice.modelID,
-            restoredVariant,
-            restoreAgentName,
-        );
+        const applyResult = applyModelSelectionWithVariant(latestLoadedUserChoice.providerID, latestLoadedUserChoice.modelID, restoredVariant, restoreAgentName, { recordRecent: false });
         if (applyResult !== 'applied') {
             return;
         }
@@ -2082,29 +2073,21 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
             handleCycleAgentFromModelPicker(cycleAgentDirection);
         };
 
-        const renderThinkingSlot = (entry: ModelPickerEntry, { isHighlighted, isSelected }: { isHighlighted: boolean; isSelected: boolean }) => {
-            const hasThinkingVariants = getModelVariantOptions(entry.providerID, entry.modelID).length > 0;
+        const renderModelActions = (entry: ModelPickerEntry, { isHighlighted, isSelected }: { isHighlighted: boolean; isSelected: boolean }) => {
+            if ((!isHighlighted && !isSelected) || isAutoModel(entry.providerID, entry.modelID)) return null;
             const mapKey = buildModelRefKey(entry.providerID, entry.modelID);
             const wasAdjusted = adjustedThinkingModels.has(mapKey);
-            if (!hasThinkingVariants || (!isHighlighted && !isSelected)) return null;
-
-            const hasPendingVariant = pendingThinkingVariants.has(mapKey);
-            const pendingVariant = pendingThinkingVariants.get(mapKey);
-            const effectiveVariant = hasPendingVariant
-                ? pendingVariant
+            const effectiveVariant = pendingThinkingVariants.has(mapKey)
+                ? pendingThinkingVariants.get(mapKey)
                 : resolveModelVariantSelection(entry.providerID, entry.modelID) ?? undefined;
             const displayLabel = effectiveVariant ? formatEffortLabel(effectiveVariant) : t('chat.modelControls.default');
-
-            return (
+            const thinking = getModelVariantOptions(entry.providerID, entry.modelID).length > 0 && (
                 <button
                     type="button"
                     data-model-picker-thinking-button="true"
                     aria-label={`${t('chat.modelControls.thinking')}: ${displayLabel}`}
                     title={t('chat.modelControls.thinking')}
-                    onMouseDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                    }}
+                    onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
@@ -2121,6 +2104,12 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                     <Icon name="arrow-down-s" className="inline size-3" />
                 </button>
             );
+            return isHighlighted ? (
+                <span className="flex items-center gap-2">
+                    {thinking}
+                    <CopyModelIdButton entry={entry} variant={effectiveVariant} isSelected={isSelected} />
+                </span>
+            ) : thinking;
         };
 
         return (
@@ -2219,7 +2208,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                                 onVariantKey={handleThinkingVariantKey}
                                 isFavorite={(entry) => isFavoriteModel(entry.providerID, entry.modelID)}
                                 onToggleFavorite={(entry) => toggleFavoriteModel(entry.providerID, entry.modelID)}
-                                renderRowEnd={renderThinkingSlot}
+                                renderRowEnd={renderModelActions}
                                 renderVersion={modelPickerRenderVersion}
                                 onReorderFavorite={(active, over) => reorderFavoriteModel(
                                     active.providerID,

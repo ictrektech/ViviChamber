@@ -153,12 +153,38 @@ const deferred = () => {
 
 
 describe('workflow durability checkpoints', () => {
+  it('reports unsupported names before approval and maps errors to the submitted source', async () => {
+    const agents = fakeAgentSessions();
+    const { act, store } = await setup(agents);
+    for (const action of ['workflow.check', 'workflow.run', 'workflow.save']) {
+      await expect(act(action, { script: script('const x = "agnet";\nreturn agnet(x)') })).rejects.toThrow(/line 3, column 8.*\n3 \| return agnet/);
+    }
+    await expect(act('workflow.run', { script: script('return fetch(args.url)') })).rejects.toThrow(/Unknown workflow global: fetch/);
+    await expect(act('workflow.check', { script: script('if (args.flag) { const result = 1; }\nreturn result') })).rejects.toThrow(/3 \| return result/);
+    await expect(act('workflow.check', { script: script('const x: number = ;') })).rejects.toThrow(/line 2, column 19/);
+    expect(await store.list()).toEqual([]);
+    expect(agents.started).toEqual([]);
+  });
+
+  it('runs typed scripts, times calls and sends the original failing line to the agent', async () => {
+    const agents = fakeAgentSessions();
+    const { runtime, act, finished } = await setup(agents);
+    const source = script('const value: string = await agent("hello", { id: "first" });\nthrow new Error(value)');
+    await act('workflow.save', { script: source });
+    const { runId } = await act('workflow.run', { name: 'test-flow' });
+    await runtime.approve({ runId });
+    const run = await finished(runId);
+    expect(run.error).toContain('3 | throw new Error(value)');
+    expect(agents.reports[0].body.text).toContain(run.error);
+    expect(run.logs.some(line => /agent\(\) #\d+ first: \d+ ms/.test(line.message))).toBe(true);
+  });
+
   it('sends one decision notice for a replayed request while work continues', async () => {
     const agents = fakeAgentSessions();
     const delivered = new Set();
     const { runtime, act, finished } = await setup(agents, {
       postSynthetic: async (sessionId, body) => {
-        if (delivered.has(body.id)) throw Object.assign(new Error('duplicate'), { status: 409 });
+        if (delivered.has(body.id)) return;
         delivered.add(body.id);
         agents.reports.push({ sessionId, body });
         if (body.metadata.source === 'openchamber-round-decision') throw new Error('lost acknowledgement');
@@ -491,7 +517,7 @@ describe('workflow durability checkpoints', () => {
     expect(await restartedStore.get(next.runId)).toMatchObject({ state: 'awaiting-approval' });
   });
 
-  it('retains a posted report id after marker failure and reconciles 409 on reload without more agents', async () => {
+  it('retains a posted report id after marker failure and reconciles idempotent 200 on reload without more agents', async () => {
     const disk = diskFault();
     const agents = fakeAgentSessions();
     const { runtime, act, store, dataDir } = await setup(agents, { storeFs: disk.fs });
@@ -508,13 +534,39 @@ describe('workflow durability checkpoints', () => {
     const restartedStore = reload(dataDir);
     expect((await restartedStore.get(runId)).report).toEqual({ messageId, delivered: false, resume: true });
     const posted = [];
-    const restarted = createWorkflowRuntime({ store: restartedStore, agentSessions: agents, postSynthetic: async (_, body) => { posted.push(body.id); throw Object.assign(new Error('already admitted'), { status: 409 }); }, fsPromises: fs, path });
+    const restarted = createWorkflowRuntime({ store: restartedStore, agentSessions: agents, postSynthetic: async (_, body) => { posted.push(body.id); }, fsPromises: fs, path });
     await restarted.start();
     await restarted.deliverPending();
     await restarted.deliverPending();
     expect(posted).toEqual([messageId]);
     expect((await reload(dataDir).get(runId)).report).toEqual({ messageId, delivered: true, resume: true });
     expect(agents.started).toEqual(['work']);
+  });
+
+  it('recovers a workflow report from a genuine 409 ID conflict by persisting a fresh report message id once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const agents = fakeAgentSessions();
+    const posted = [];
+    let conflictingId = null;
+    const { runtime, act, store } = await setup(agents, {
+      postSynthetic: async (sessionId, body) => {
+        posted.push(body.id);
+        conflictingId ??= body.id;
+        if (body.id === conflictingId) throw Object.assign(new Error('conflict'), { status: 409 });
+        agents.reports.push({ sessionId, body });
+      },
+    });
+    const { runId } = await act('workflow.run', { script: script("return agent('work')") });
+    await runtime.approve({ runId });
+    await waitFor(() => agents.reports.length === 1);
+    await store.flush();
+
+    expect(posted).toHaveLength(3);
+    expect(posted.slice(0, 2)).toEqual([conflictingId, conflictingId]);
+    expect(posted[2]).not.toBe(conflictingId);
+    expect((await store.get(runId)).report).toEqual({ messageId: posted[2], delivered: true, resume: true });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('keeps a completed agent answer when its final save fails, and handles the ignored cleanup promise', async () => {
@@ -984,9 +1036,11 @@ describe('workflow runtime', () => {
     const fresh = await runtime.startSaved({ directory: dataDir, sessionId: null, name: 'test-flow' });
     expect(here.sessionId).toBe('ses_parent');
     expect(fresh.sessionId).toBe('ses_new_test-flow');
-    await waitFor(() => agents.reports.length === 2);
-    const runs = await runtime.listByDirectory({ directories: [dataDir, '/elsewhere'] });
-    expect(runs.map((run) => [run.parentSessionId, run.state]).sort()).toEqual([['ses_new_test-flow', 'completed'], ['ses_parent', 'completed']]);
+    // OpenCode reports Windows folders with backslashes; the app asks with forward slashes.
+    await runtime.startSaved({ directory: dataDir.replaceAll('/', '\\'), scriptDirectory: dataDir, sessionId: 'ses_windows', name: 'test-flow' });
+    await waitFor(() => agents.reports.length === 3);
+    const runs = await runtime.listByDirectory({ directories: [`${dataDir.replaceAll('\\', '/')}/`, '/elsewhere'] });
+    expect(runs.map((run) => [run.parentSessionId, run.state]).sort()).toEqual([['ses_new_test-flow', 'completed'], ['ses_parent', 'completed'], ['ses_windows', 'completed']]);
     // Started by the user's click, yet the session's own run: its report wakes it.
     expect(agents.reports.every((report) => report.body.resume === true)).toBe(true);
   });
@@ -1233,7 +1287,7 @@ describe('workflow runtime', () => {
     await waitFor(() => agents.reports.length === 2);
 
     const status = await act('workflow.status', { runId });
-    expect(status).toMatchObject({ state: 'failed', error: 'early' });
+    expect(status).toMatchObject({ state: 'failed', error: "early (line 3, column 25)\n3 | if (a === 'stop') throw new Error('early')" });
     expect(status.agents.filter((agent) => agent.state === 'completed').map((agent) => agent.label).sort()).toEqual(['A', 'B', 'C']);
   });
 
@@ -1531,7 +1585,7 @@ describe('durable workflow runs', () => {
       return status.questions.length === 1 ? status : null;
     });
     await runtime.answer({ runId, key: waiting.questions[0].key, note: 'yes' });
-    expect(await finished(runId)).toMatchObject({ state: 'failed', error: 'flaky failed' });
+    expect(await finished(runId)).toMatchObject({ state: 'failed', error: "flaky failed (line 6, column 31)\n6 | if (out === null) throw new Error('flaky failed')" });
 
     await runtime.resume({ runId });
     await waitFor(async () => (await act('workflow.status', { runId })).state === 'completed');

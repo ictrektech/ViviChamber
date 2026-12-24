@@ -11,11 +11,13 @@ English | [简体中文](README.zh-CN.md)
 
 <a href="https://www.blacksmith.sh/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/blacksmith-dark.svg"><img src="docs/references/badges/blacksmith-light.svg" height="28" alt="CI powered by Blacksmith" /></picture></a>
 
-## Run agent work. Keep control. Ship from anywhere.
+## The home for coding agents
 
-**OpenChamber is an open-source workspace for running and reviewing AI coding work on desktop, web, VS Code, and mobile.**
+**Work with one agent or coordinate dozens. Choose your models, run on your own machines and pick up where you left off from any device.**
 
-Start agent work, see what changed, and take it through review and release. Your projects and sessions remain available when you switch devices or step away.
+Open a project and ask an agent to trace a bug. Review its proposed fix line by line, compare it with another model's approach or pick up the same conversation on your phone.
+
+OpenChamber is open source. The desktop and web apps include OpenCode. If you already use Claude Code, connect your local CLI through [Claude Agent](https://docs.openchamber.dev/integrations/#claude-code). There's also a [VS Code extension](packages/vscode/README.md).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/desktop_dark.png"><img src="docs/references/desktop_light.png" alt="OpenChamber desktop app"></picture>
 
@@ -33,6 +35,10 @@ Start agent work, see what changed, and take it through review and release. Your
 </details>
 
 ## What you can do with OpenChamber
+
+### Let a lead manage part of your project
+
+A [lead](https://docs.openchamber.dev/leads/) directs other agents, checks their work and decides what to tackle next. For example: "Make uploads resume after a restart. Have one agent reproduce the failure and another fix it. Show me the passing test. Ask before changing the API."
 
 ### Goals that continue on their own
 
@@ -109,7 +115,7 @@ chmod +x OpenChamber-*.AppImage
 ./OpenChamber-*.AppImage
 ```
 
-Linux AppImages require FUSE (`libfuse.so.2`). Without FUSE, run with `APPIMAGE_EXTRACT_AND_RUN=1`.
+Running the OpenChamber `.AppImage` directly requires FUSE (`libfuse.so.2`). Without FUSE, use the `.deb` or `.rpm`, or [extract the AppImage and run `AppRun`](packages/docs/content/docs/install.mdx#desktop).
 
 ### VS Code
 
@@ -244,9 +250,7 @@ downloads and installation on quit. The VOS package remains managed by VOS.
 
 On desktop, open Settings → MiniSkydive / Freefall, select each engine, choose vision and speech models, then save. Use compatible connected app models, V-Scheduler models from a VOS host (including auto), or a separate manual endpoint, model and key per engine. Screenshots go to the selected model. Sign in or reconnect and reload if unavailable. Linked models never switch to a manual fallback. The main window stays visible. This setting adds no public control API.
 
-本机模式启动后，拖动引擎名称可移动悬浮条。确认启动后，提交任务会直接操作电脑。点击麦克风或输入文字发送任务。画笔、箭头、圆圈在主屏上标注，再点一次工具即可恢复点击桌面。方框按钮切换调试预览，红色停止按钮中断任务，× 或 Ctrl+Shift+F12 结束会话。语音和显示快捷键在设置中选开。实控会移动真实指针，不支持后台向其他应用发键。外部服务和 Android 继续使用预览窗口。macOS 未授权时按提示添加当前应用，完全退出并重新打开。公共 API 不变。
 
-Drag the engine name to move the local control bar. Confirm the destination model before launch. Tasks control the desktop immediately. Click the microphone or type a task. Use the pen, arrow and circle on the primary display, then click the active tool again to pass clicks through. The square toggles preview. The red stop button interrupts a task. Use × or Ctrl+Shift+F12 to end the session. Enable optional voice and visibility shortcuts in settings. Live mode moves the actual pointer. Background input into other apps is unavailable. External and Android sessions keep the preview. On macOS, follow the permission prompt to add this app, quit and reopen. Public APIs are unchanged.
 
 Open **Settings → MiniSkydive / Freefall** on the desktop. Existing profiles keep MiniSkydive.
 Choose an engine and a vision model from a configured OpenAI-compatible provider or a signed-in
@@ -259,7 +263,7 @@ voice and restart after changing permissions. On Windows allow desktop microphon
 keep target apps at the same privilege level. Use Stop or close the console to end control.
 
 Freefall uses its own planner, safety gate and OS input backend on the current desktop.
-It declines actions requiring additional confirmation. External WebSocket sessions, Android,
+Actions that need confirmation proceed only when supported and approved. External WebSocket sessions, Android,
 fallback vision endpoints and persistent memory are MiniSkydive options. Main controls follow
 the app language. Technical descriptions use Chinese or English. Existing model APIs are unchanged.
 No public desktop-control endpoint is exposed. If a model is missing, check its image input
@@ -330,3 +334,15 @@ Select a saved host to open its VOS page beside the sidebar. Use **Back to chat*
 GitHub Actions reports new VAI product builds to the VAI Feishu group using repository secrets `FEISHU_APP_ID`, `FEISHU_APP_SECRET` and `VAI_FEISHU_CHAT_ID`. Failures include job and step details when available, plus a link to the run. VOS store publication is reported separately by vos-publisher.
 
 For image builds, sync `.github/vai_notify.py` with the source and install Python 3. The build host uses `~/.feishu.json` and resolves the unique VAI group unless `VAI_FEISHU_CHAT_ID` is set. Notification failures preserve the build exit code. Covered scripts: `build_image.sh`.
+
+### Vivi 桌面控制条 · Vivi desktop toolbar
+
+在「设置 → MiniSkydive / Freefall」为各引擎选择模型并启动。首次使用按系统提示授权。账号、接口、模型和密钥在主应用修改，停止后再启动生效。点麦克风切换语音，输入文字按回车发送。控制条和设置里的停止键都结束控制，等待显示「未启动」后再启动。Esc 用于中断当前任务。
+
+- Mac 上，MiniSkydive 的画笔打开标注工具，更多菜单提供任务历史和设置。从历史中可重新执行任务。Freefall 的工具按钮打开命令与共享面板，可按住指定快捷键说话，在设置中选择共享应用和控制模式。授予实控权限前请核对目标。
+- Windows 上，点画笔展开标注，点预览查看画面和记录。MiniSkydive 的设备设置可调整虚拟光标与画质。Freefall 支持实控、演练、引导和后台操作。后台操作须指定运行中的应用名（如 notepad），确认共享范围后执行。仅限桌面端，公开 API 不变。
+
+Choose models per engine under Settings → MiniSkydive / Freefall and start. Grant permissions when prompted. Change accounts, endpoints, models and keys in the host settings, then stop and restart control. Toggle the microphone for speech or type and press Enter. Stop in either view ends control. Wait for Stopped before restarting. Esc interrupts the current task.
+
+- On Mac, MiniSkydive opens drawing tools from the pen and provides task history, replay and settings through More. Freefall opens its command and sharing panel from Controls. Hold the configured talk shortcut for speech. Review the target app and control mode before granting live access.
+- On Windows, open the pen for annotations or Preview for the screen and activity. MiniSkydive device settings include virtual cursor and image quality. Freefall supports Live control, Dry run, Guide and Background. For Background, enter the name of a running app such as notepad and confirm the sharing scope. Desktop only. The public API is unchanged.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A workflow is a JavaScript script an agent writes to fan a large task out to
+A workflow is a JavaScript or TypeScript script an agent writes to fan a large task out to
 many agents: a review per file, an audit across many routes, a migration of
 many files, research cross-checked across sources. OpenChamber runs the script
 here, in its own server, so the agent that asked stays free. The user approves
@@ -187,11 +187,24 @@ session proposed. `workflow.save` writes a script to
 
 ## Agents on other machines
 
-Pool uses the same agent sessions and machine admission protocol. Its
-`pool_` run ids route results to the pool runtime, never to script replay.
-Local pool workers inherit permissions from the owner but keep the pool's
+Squad uses the same agent sessions and machine admission protocol. Its
+`pool_` run ids route results to the squad runtime, never to script replay.
+Local squad workers inherit permissions from the owner but keep the squad's
 original checkout if the owner moves. Both local and machine workers carry
 `metadata.openchamber.poolId` so model failover respects the approved model.
+An assigned worker has a session allow rule for `openchamber_report` and a
+`poolFence` equal to its current request id. Reuse changes the fence before
+prompting and follows the new turn from the previous idle cursor. A completed
+turn carries its own `idleId` through the machine outbox so the hub can save
+the next cursor. An accepted final tool record only shortens the wait for a
+wake. The queue owns the durable report and commits its effects at idle.
+
+Squad workers use direct tools. Denying `execute` closes its separate API and
+agent calls. OpenCode applies its direct tool policy, so ordinary workers keep
+their permitted code, web, skill and MCP tools. A standby reply runs in a new
+read-only session with read, grep, glob, Squad actions and reporting. Reuse
+repairs older workers' permissions before a prompt. Only the owner arranges
+independent review when required by the repository.
 
 `agent(prompt, { target })` takes the target the agent tool's `session.create`
 takes, parsed by the same `parseWorkTarget` (`../nodes/delegation.ts`):
@@ -343,7 +356,18 @@ its triggers started.
   `../pr-watch` under a session id of its own, `wftrigger_<hash>`
   (`isWorkflowTriggerOwner`), hashed from the workflow, the trigger's index and
   the approved fingerprint, so a wait of an earlier version that outlives its
-  stop wakes no trigger and is dropped. Those runtimes hand a wake for such an id to
+  stop wakes no trigger and is dropped. At startup a changed or missing file
+  still has its approved fingerprint, so the server can reconstruct the old
+  owner IDs and stop their persisted waits in both stores. A read error
+  other than a missing file leaves those waits in place for the retry, and a
+  wake that arrives meanwhile is held until the file can be read. It is held
+  instead of refused because each refusal counts toward the wait's eight
+  delivery attempts, which run out before the five-minute retry. The same holds
+  for a workflow that is already running its triggers: a read error when a
+  fire is admitted keeps the triggers armed, gives the event's claim back and
+  holds the wake, and a queued event stays queued until the file is readable.
+  A schedule time that meets the error is recorded as failed and not repeated.
+  Those runtimes hand a wake for such an id to
   `routeWake` instead of posting it to a session; the trigger fires and starts
   the wait again a second later, since one wake ends a wait. When the
   service answers `complete`, the wait runtime tells the trigger only after
@@ -621,7 +645,9 @@ delivery-id header of a `generic` sender.
 - A script is at most 100 000 characters and its `args` at most 50 000 as JSON;
   a run without `args` reads `{}`.
 - A report is minted with its message id before the first delivery attempt
-  and saved, so a retry never delivers twice (409 counts as delivered).
+  and saved, so an idempotent retry receives HTTP 200 from OpenCode without
+  delivering twice; HTTP 409 reconciles once on the same id and persists at most
+  one fresh id on a confirmed conflict (`../opencode/synthetic-conflict.ts`).
 - `save()` captures an isolated snapshot at call time and rejects its own caller
   on failure. Later queued writes still run in order. A failed first write never
   publishes a run; a failed replacement retains the previous working object.
@@ -645,7 +671,7 @@ delivery-id header of a `generic` sender.
   failure. Restart reads
   the last successful disk snapshot and never reruns agents automatically.
 - A failed delivered-marker save retains the delivered flag and the same report
-  ID in memory. Restart reconciles that ID through OpenCode's 409 response; it
+  ID in memory. Restart reconciles that ID through OpenCode's idempotent 200 response; it
   neither rolls back the posted report nor reruns its agents. Recovery failure of
   one stale run withholds that report without blocking other runs.
 - A run that was `running` when the server stopped continues on the next
@@ -710,7 +736,10 @@ delivery-id header of a `generic` sender.
   with the pruned run's parent session so its live list updates.
 - An agent waits for its session's idle event and falls back to a poll when an
   event is missed, such as across a reconnect of the event hub. An unknown
-  status is never taken as the turn being over.
+  status is never taken as the turn being over. Every squad worker waits for
+  running background jobs (`../pools/DOCUMENTATION.md`), even after reporting.
+  A wait without a run id reads `poolId` from the
+  session's metadata.
 - An agent whose parent session cannot be read does not start, so it never runs
   on permission rules looser than the parent's. Its allow rules are appended
   after the parent's rules, so they win.
@@ -725,8 +754,9 @@ delivery-id header of a `generic` sender.
   Deleting also cancels the run's throttled broadcast, which would otherwise
   put the run back on screen.
 - Report delivery re-checks the report object at every attempt. A resume that
-  replaced the report is never delivered or marked by an older attempt, and
-  both a 409 and a 404 mark the report delivered.
+  replaced the report is never delivered or marked by an older attempt. HTTP 404
+  marks the report delivered; HTTP 409 reconciles once and rotates at most one
+  fresh id before failing into normal retries when unresolved.
 - An agent's session id is saved and announced immediately, before the agent
   works: the chat leaves workflow agents out of its subagent rows by that id,
   and a restart needs it to attach to the agent. The idle record before each
@@ -892,7 +922,26 @@ The worker source stays JavaScript inside its evaluated string. `WorkerMessage`
 describes only messages that source emits to its private parent port. Agent
 options and results remain unchecked, while prompts, phase titles and log lines
 follow the worker's existing checks and string conversions. Checks inside the
-embedded source remain necessary because workflow scripts are untyped.
+embedded source remain necessary because the interpreter erases types without checking them.
+
+### Why scripts try JavaScript first
+
+Saved workflows keep the same `.js` path, name and approval fingerprint. JavaScript
+parses first so a valid expression keeps its meaning even if TypeScript could read
+it as a type argument. When JavaScript parsing fails, the parser and worker both
+use erasable TypeScript. The submitted text stays intact for approval and reports.
+
+Before saving or proposing a run, the compiler checks free names against the
+interpreter built-ins, `args` and the globals of the workflow prelude. The check
+does not run the script. Previously admitted runs can still resume without this
+check. Error locations account for the replaced metadata and the worker wrapper
+so the agent and the Result panel see the same line from the submitted script.
+
+`Host.observe` logs elapsed milliseconds for `agent`, `ask`, `reply` and `nextJob`
+in the Script panel. The durable call saves its start time, so waiting for a
+person counts even across a restart. A suspend produces no timing until the call
+ends. Only the operation, call number and optional agent id or label go into
+the timing entry. Prompts, replies and answers stay out.
 
 ### Why the workflow client accepts an explicitly undefined variant
 

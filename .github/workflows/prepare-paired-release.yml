@@ -2,11 +2,6 @@ name: Prepare paired OpenChamber and ViviChamber release
 
 on:
   workflow_dispatch:
-    inputs:
-      intel_builder:
-        description: Cross-build Apple Silicon on Intel when both ARM runner pools are exhausted
-        type: boolean
-        default: false
   push:
     tags: ['vos-openchamber-v*']
 
@@ -46,7 +41,6 @@ jobs:
     with:
       release_version: ${{ needs.version.outputs.release_version }}
       source_sha: ${{ needs.version.outputs.source_sha }}
-      intel_builder: ${{ inputs.intel_builder || false }}
 
   check-identity:
     if: github.event_name == 'push' && github.repository == 'ictrektech/ViviChamber' && startsWith(github.ref, 'refs/tags/vos-openchamber-v')

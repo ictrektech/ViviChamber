@@ -122,12 +122,21 @@ request, and each wait request carries that same idle stop.
   envelope that names the extension and says the words are its own; `<` and
   `>` are removed from the summary, the label and the title, and the SDK caps
   the summary at `WAIT_SUMMARY_MAX`.
-- Delivery follows `../pr-watch`: a wake is sent as soon as it fires, into a
+- Delivery follows `../pr-watch` (implemented in `wake-delivery.ts`): a wake is sent as soon as it fires, into a
   running turn too (see pr-watch's decision), one wake at a time per session,
-  the message id minted and persisted before the first attempt, OpenCode's 409
-  counts as delivered, 404 ends the wait, eight failed attempts give up. A
+  the message id minted and persisted before the first attempt. A valid retry
+  under the same id receives HTTP 200 from OpenCode's `SessionInbox.reconcile`
+  without duplicating the message. An HTTP 409 is never treated as delivered:
+  `../opencode/synthetic-conflict.ts` retries the same id once to reconcile
+  OpenCode's concurrent promotion race (which then answers 200), and if 409
+  persists, atomically persists at most one fresh message id and retries with
+  metadata-only conflict warnings. A 404 logs a metadata-only drop warning and
+  ends the wait; eight failed attempts (including unresolved 409s) log a
+  metadata-only failure warning and give up. A
   wake that comes due while an attempt is in flight is tried at that
-  attempt's end. Attempts are spaced by `QUIET_MS` (500 ms). The id is saved
+  attempt's end. A failed wake keeps its own retry delay: another wake of the
+  session or an idle event goes ahead without bringing that retry forward. An unknown archive state counts as
+  a failed attempt and sends nothing. The id is saved
   before the send because a second attempt would otherwise mint another and
   OpenCode would admit the wake twice. When wired to a hub that exposes
   `isConnected()`, wake delivery, script checks, and orphan collection wait
@@ -157,11 +166,16 @@ or give reconciliation time to replace it with an ended notice.
 
 ## Persistence
 
+`wait-file.ts` owns the stored shape, its validation, the failure-window
+adjustment at load and the atomic write; `runtime.ts` orders the writes and
+undoes failed changes.
+
 `<data-dir>/extension-waits.json`, written atomically, owner-readable only:
 `{ id, sessionID, directory, guestId, type, title, label, args, state,
 startedAt, nextCheckAt, failingSince, wake }` per wait. `state` is the opaque
 JSON the service handed back, posted again on the next check; `failingSince`
-survives a restart, so the six hours count across it. A timer has `guestId`
+counts only through the file's `savedAt` at restart. Older files lack that
+timestamp, so their failure window starts again at load. A timer has `guestId`
 `null` and its due time as `nextCheckAt`, so one that came due while the
 server was down fires on the next start. A malformed file is moved aside, one
 unreadable wait is dropped alone, a failed read keeps writes off until a load
@@ -201,7 +215,7 @@ passed.`), not quoted as an extension's words.
 
 | Route | Purpose |
 |---|---|
-| `GET /api/extension-waits` | `{ revision, waits[] }`: `waitId`, `sessionID`, `directory`, `source`, `extension` (its name when the wait started), `title`, `label`, `args`, `startedAt`, `status` (`waiting`, or `waking` once it fired or ended and its message is on the way) |
+| `GET /api/extension-waits` | `{ revision, waits[] }`: `waitId`, `sessionID`, `directory`, `source`, `extension` (its name when the wait started), `title`, `label`, `args`, `startedAt`, `status` (`waiting`, or `waking` once it fired or ended and its message is on the way), and for a script `runCount` and `lastRunAt` once a check read them |
 | `DELETE /api/extension-waits/sessions/:sessionID` | The user's stop, of the wait at `?waitId=` or of every one: what it stops does not wake the session |
 
 The revision starts from the clock at load, so it keeps rising across a
@@ -211,7 +225,8 @@ applied. Every change a client can see (a start, a stop, a wait's label
 changing, a wait turning `waking`, a wake delivered) bumps the revision and
 broadcasts `openchamber:extension-waits.updated` `{ revision, sessionID, waits[] }` on
 the control stream, `waits` being the session's whole list. Saving a wake's
-message id or a new `state` is not such a change. The UI projection is
+message id or a new `state` is not such a change, a script's run history included: it
+reaches clients with the next snapshot or change. The UI projection is
 `packages/ui/src/sync/extension-waits.ts`.
 
 ## Runtime parity
@@ -284,6 +299,10 @@ invite a restart. The service chooses completion itself; a wait the service can
 no longer follow still wakes, as above. A completed wait disappears as a stop
 does, so `wait.list` and the composer row show it gone at once.
 
+### Why HTTP 409 reconciles and rotates instead of counting as delivered
+
+OpenCode 2.x (`SessionInbox.reconcile`) answers HTTP 200 with the stored item on a valid idempotent retry of the same `sessionID` and `synthetic` type, and reserves HTTP 409 `ConflictError` for an incompatible durable record (another session or record type) or a narrow concurrent inbox-to-message promotion race. Counting 409 as delivered silently dropped wakes whenever an ID collided with another record. Re-sending the same ID once settles the promotion race authoritatively with 200, and rotating to one freshly persisted ID on a second consecutive 409 recovers from genuine ID collisions without duplicating an admitted wake.
+
 ### Why the delivery is a copy of pr-watch's for now
 
 `../dispatch-results`, `../pr-watch` and this module share the same delivery
@@ -295,7 +314,9 @@ own change; until then this copy follows pr-watch line for line.
 Running a script with tools and no model is OpenCode's Code Mode, and
 OpenChamber has no executor of its own for it. An OpenCode code automation
 runs exactly that on a trigger, with the session's permission rules, a
-30-second and 32 KB cap per run, and state kept between runs. The script is
+30-second and 32 KB cap per run, and state kept between runs. OpenCode 2.6
+removed the default execution limit, so we set `timeout` on creation from
+2.6 onward. Earlier versions enforce 30 seconds themselves. The script is
 wrapped (`wrapScript`) so the agent writes a plain check: its own `return`
 ends a run, a non-empty string or `{ wake }` becomes OpenCode's `done` with
 the wake text in `state.wake`, and `{ state }` is kept under `state.s`. A
@@ -315,6 +336,16 @@ permission auto-accept never sees that request. A run that throws ends the
 wait with its error, because the next run fails the same way and the agent
 can fix the script. The text a script returns reaches the agent escaped
 (`&lt;` for `<`), and unchanged in the wake's metadata.
+
+### Why a script wait's public row carries the automation's run history
+
+A script that keeps returning nothing and one whose automation OpenCode
+stopped running both read `waiting`. Each check therefore keeps the
+automation's `runCount` and `lastRunAt` in the wait's state, and
+`script-history.ts` puts them on the public row. A field OpenCode leaves out
+or answers in another shape keeps its last reading. They are readings without
+a verdict: the reader decides when a run is overdue. Only a script's row has
+them, because an extension's `state` is its own and may use the same names.
 
 ### Why the timer is a source of this runtime and not an extension or a runtime of its own
 
@@ -349,5 +380,9 @@ A background subagent or an `ownWork` session with result delivery wakes its
 parent with its result. Telling the parent to wait again after every wake led
 it to arm redundant timers. The `wait.start` description, timer reply and
 fired-wake footer say to start another wait only for something still pending
-that will not wake the session itself. A child report leaves running timers in
-place; they may be waiting on an independent event.
+that will not wake the session itself, and the shared session guidance names
+background subagents and `ownWork` sessions at the wait instruction itself. The
+timer reply arrives when the timer already runs, so it names the new wait's
+`waitId` for `wait.stop` in case the timer only watches such a child; without
+the id the agent would stop every wait of the session. A child report leaves
+running timers in place; they may be waiting on an independent event.

@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { LocaleDictionary } from './en';
 import { settingsDict } from './fr.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -29,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -37,14 +39,17 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -69,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -94,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -240,6 +247,7 @@ export const dict: LocaleDictionary = {
   'gitView.publish.cancelled': 'Push annulé. Rien n’a été envoyé.',
   'gitView.publish.succeeded': 'Poussé',
   ...linearIssuePickerI18n.fr,
+  ...tourI18n.fr,
   ...machineWorkI18n.fr,
   ...referencePickerI18n.fr,
   ...repositoryDiscussionsI18n.fr,
@@ -268,6 +276,7 @@ export const dict: LocaleDictionary = {
   ...updateCheckErrorsI18n.fr,
   ...secretRequestI18n.fr,
   ...folderGoneI18n.fr,
+  ...windowTransparencyFailureI18n.fr,
   ...questionsInChatI18n.fr,
   ...sessionNoticesI18n.fr,
   ...settingsHintsI18n.fr,
@@ -276,14 +285,17 @@ export const dict: LocaleDictionary = {
   ...sessionWarmingI18n.fr,
   ...sessionCostI18n.fr,
   ...connectionHeartbeatI18n.fr,
+  ...scheduledTaskProjectsI18n.fr,
   ...machineUsageI18n.fr,
   ...openCodeProxyI18n.fr,
   ...workStatusAccountsI18n.fr,
+  ...workStatusLayoutI18n.fr,
   ...compactionSettingsI18n.fr,
   ...usageAccountSourceI18n.fr,
   ...heapSnapshotI18n.fr,
   ...consoleBudgetsI18n.fr,
   ...imageToolI18n.fr,
+  ...openCodeVoiceI18n.fr,
   ...sharePagesI18n.fr,
   ...receivedPagesI18n.fr,
   ...accountPagesI18n.fr,
@@ -306,6 +318,7 @@ export const dict: LocaleDictionary = {
   ...worktreeArchiveI18n.fr,
   ...operatorChildrenI18n.fr,
   ...leadI18n.fr,
+  ...squadI18n.fr,
   ...syncedItemsI18n.fr,
   ...omniSearchI18n.fr,
   ...overviewI18n.fr,
@@ -331,6 +344,7 @@ export const dict: LocaleDictionary = {
   ...markdownGithubI18n['fr'],
   ...autocompleteScopeI18n['fr'],
   ...chatExchangeI18n['fr'],
+  ...pinnedRowI18n['fr'],
   ...integrateConflictI18n['fr'],
   ...workflowsI18n['fr'],
   ...workflowsPanelI18n['fr'],
@@ -362,6 +376,7 @@ export const dict: LocaleDictionary = {
   'chat.message.context.codeCommentFile': 'Commentaire sur {file}',
   'chat.message.context.chatQuote': 'Citation d’un message précédent',
   'chat.message.context.showQuoteSource': 'Afficher dans le message original',
+  'chat.message.context.jumpToUserMessage': 'Aller au message utilisateur',
   'chat.message.context.fileQuote': 'Sélection de {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Supprimer les citations du chat',
   'chat.chatInput.contextPreview.edit': 'Modifier le commentaire',
@@ -510,6 +525,8 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.targetHint': 'Attend dans la file de messages que la session soit inactive. Les valeurs par défaut conservent la sélection de la session cible.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'Impossible de charger les sessions de ce projet.',
   'sessions.scheduledTasks.editor.targetRetry': 'Réessayer',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'Impossible de charger les modèles et agents des Discussions.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'Ce projet a été supprimé, ses modèles et agents ne peuvent donc pas être chargés.',
   'sessions.scheduledTasks.editor.targetRequired': 'Sélectionnez une session cible.',
   'sessions.scheduledTasks.editor.target.search': 'Rechercher des sessions',
   'sessions.scheduledTasks.editor.target.empty': 'Ce projet n\'a aucune session.',
@@ -640,6 +657,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.activity.chatsEmpty': 'Aucune discussion pour le moment.',
   'sessions.sidebar.timeline.noSessionsYet': 'Pas encore de session',
   'chat.chatInput.chooseProject': 'Choisir un projet',
+  'chat.chatInput.noProject': 'Sans projet',
   'sessions.sidebar.header.projectDisplay.label': 'Afficher les projets',
   'sessions.sidebar.header.projectDisplay.all': 'Tous les projets',
   'sessions.sidebar.header.listGrouping.label': 'Sessions',
@@ -817,8 +835,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}" sera supprimé avec les sous-dossiers {count}. Les sessions à l’intérieur ne seront pas supprimées.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" sera supprimé. Les sessions à l’intérieur ne seront pas supprimées.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" sera définitivement supprimé.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': 'La session {count} n\'a pas pu être supprimée.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': 'Les sessions {count} n\'ont pas pu être supprimées.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'Suppression de toutes les sessions de {dateLabel}.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Veuillez réessayer dans un instant.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'Cela supprime le worktree sélectionné.',
@@ -841,6 +857,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.session.unshare.error': 'Impossible d\'annuler le partage de session',
   'sessions.sidebar.session.delete.success': 'Session supprimée',
   'sessions.sidebar.session.delete.error': 'Échec de la suppression de la session',
+  'sessions.sidebar.session.delete.undo': 'Annuler',
   'sessions.sidebar.session.archive.success': 'Session archivée',
   'sessions.sidebar.session.archive.undo': 'Annuler',
   'sessions.sidebar.session.archive.error': 'Échec de l\'archivage de la session',
@@ -895,7 +912,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'Supprimer les sessions archivées dans le dossier {folderName}',
   'sessions.sidebar.folderItem.deleteFolderAria': 'Supprimer le dossier {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': 'Dossier vide',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Session liée',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Sessions liées',
   'sessions.sidebar.sessionDialogs.delete.note': 'Les répertoires Worktree restent intacts. Les sous-sessions liées aux sessions sélectionnées seront également supprimées.',
@@ -927,6 +943,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'Chemin du worktree indisponible.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': 'Les modifications non validées seront ignorées.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': 'Impossible de vérifier les modifications non validées. Elles seront perdues.',
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': 'Les commits non poussés de {paths} seront perdus.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'Supprimer la branche du dépôt distant',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'Informations sur la branche du dépôt distant indisponibles',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'Supprimer la branche locale',
@@ -1113,6 +1130,7 @@ export const dict: LocaleDictionary = {
   'gitView.history.renderDiffAnyway': 'Rendre quand même',
   'gitView.history.title': 'Historique',
   'gitView.history.refresh': 'Actualiser',
+  'gitView.list.title': 'Liste',
   'gitView.graph.title': 'Graphique',
   'gitView.integrate.checking': 'Vérification…',
   'gitView.integrate.cherryPickAbortedToast': 'Cherry-pick annulé',
@@ -1496,6 +1514,8 @@ export const dict: LocaleDictionary = {
   'walkthrough.export.menuAria': 'Exporter le parcours',
   'walkthrough.blocked.noModel.title': 'Aucun petit modèle disponible',
   'walkthrough.blocked.noModel.description': 'Connectez-vous à un fournisseur de modèles pour générer une revue.',
+  'walkthrough.blocked.trustRequired.title': 'Confiance du dossier requise',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber ne peut pas lire les modèles dans {directory} tant que vous ne faites pas confiance à sa configuration. Faites confiance au dossier, puis vérifiez à nouveau.',
   'walkthrough.blocked.emptyDiff.title': 'Rien à examiner',
   'walkthrough.blocked.emptyDiff.description': 'Il n’y a encore aucune modification dans cette portée.',
   'walkthrough.blocked.contextTooSmall.title': 'Ce diff est trop volumineux pour le modèle actuel',
@@ -2490,7 +2510,9 @@ export const dict: LocaleDictionary = {
   'chat.questionCard.copiedJson': 'Question copiée en JSON',
   'chat.questionCard.copyFailed': 'Échec de la copie de la question',
   'chat.textSelection.toast.noProject': 'Aucun projet trouvé pour cette session',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Aucun projet correspondant ici où enregistrer cette note',
   'chat.textSelection.toast.addToNotesFailed': 'Échec de l\'ajout aux notes',
+  'chat.textSelection.toast.addToNotesTooLong': 'La sélection dépasse {limit} caractères. Sélectionnez moins de texte.',
   'chat.textSelection.toast.addToNotesSuccess': 'Ajout du texte sélectionné aux notes',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Impossible de résumer la sélection, ajout du texte sélectionné aux notes',
   'chat.textSelection.actions.read': 'Lire',
@@ -2556,6 +2578,7 @@ export const dict: LocaleDictionary = {
   'chat.messageBody.tts.stopSpeaking': 'Arrêter la lecture',
   'chat.messageBody.tts.readAloud': 'Lire à haute voix',
   'chat.messageBody.tts.readAloudWithProvider': 'Lire à haute voix (voix {provider})',
+  'chat.messageBody.tts.nothingToRead': 'Rien à lire à haute voix. Les blocs de code et les liens sont ignorés.',
   'chat.messageBody.toast.noProject': 'Aucun projet trouvé pour cette session',
   'chat.messageBody.toast.savePlanFailed': 'Échec de l\'enregistrement du plan',
   'chat.messageBody.toast.planSaved': 'Plan enregistré',
@@ -2579,6 +2602,19 @@ export const dict: LocaleDictionary = {
   'chat.chatInput.placeholder.chat': 'Planifiez, construisez ou demandez. @ pour mentionner, $ pour les skills, / pour les commandes',
   'chat.chatInput.placeholder.chatCompact': 'Planifiez, construisez ou demandez',
   'chat.chatInput.placeholder.selectSession': 'Sélectionnez ou créez une session pour commencer à discuter',
+  'voice.chat.mode': 'Conversation vocale',
+  'voice.chat.starting': 'Démarrage…',
+  'voice.chat.speaking': 'Vous parlez',
+  'voice.chat.reading': 'L’agent parle',
+  'voice.chat.working': 'L’agent travaille',
+  'voice.chat.failed': 'Erreur audio. Réessayez.',
+  'voice.chat.paused': 'Micro coupé',
+  'voice.chat.listening': 'Écoute · Envoi auto',
+  'voice.chat.stop': 'Arrêter l’agent',
+  'voice.chat.mute': 'Couper',
+  'voice.chat.resume': 'Reprendre',
+  'voice.chat.end': 'Terminer',
+  'voice.chat.switchHere': 'Parler ici',
   'chat.dictation.start': 'Démarrer la dictée',
   'chat.dictation.overlayAria': 'Dictée',
   'chat.dictation.downloadingModel': 'Téléchargement du modèle vocal...',
@@ -2623,6 +2659,9 @@ export const dict: LocaleDictionary = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} ne lit pas les images. Le message lui donnera un chemin de fichier pour {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "Impossible d'enregistrer {files} pour l'agent. Message non envoyé. Réessayez ou choisissez un modèle capable de lire ces fichiers.",
   'chat.chatInput.toast.imageCopySaveFailed': 'Impossible d’enregistrer {files}.',
+  'chat.chatInput.uploading': 'Envoi',
+  'chat.chatInput.toast.fileSaveFailed': 'Impossible d’envoyer {files}. Réessayez.',
+  'chat.chatInput.toast.uploadLimit': 'Le serveur a refusé l’envoi (413). Choisissez un fichier plus petit ou augmentez la limite de taille sur le serveur ou le proxy inverse.',
   'chat.chatInput.toast.someFilesSkipped': 'Certains fichiers ont été ignorés :\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'trop volumineux',
   'chat.chatInput.toast.sharedFileBatchLimit': 'limite de taille du partage',
@@ -2749,6 +2788,8 @@ export const dict: LocaleDictionary = {
   'chat.modelControls.customPrompt': 'Prompt personnalisé',
   'chat.modelControls.selectModel': 'Sélectionner un modèle',
   'chat.modelControls.thinking': 'Pensée',
+  'chat.modelControls.copyId': 'Copier l’identifiant du modèle',
+  'chat.modelControls.idCopied': 'Identifiant du modèle copié',
   'chat.modelControls.inheritedVariantTooltip': 'Pensée : {variant}, valeur par défaut de ce modèle',
   'chat.modelControls.rememberedVariantTooltip': 'Pensée : {variant}, dernière valeur utilisée avec ce modèle',
   'chat.modelControls.default': 'Défaut',
@@ -3298,6 +3339,7 @@ export const dict: LocaleDictionary = {
   'updateDialog.fallback.runAsRoot': 'Exécuter sur le serveur en tant que root :',
   'updateDialog.error.npmPermissionDenied': 'Écriture impossible dans {directory}.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} est disponible. Mettez-le à jour sur l’ordinateur où il s’exécute.',
+  'updateDialog.containerInstall': 'OpenChamber {version} est disponible. Ce serveur s’exécute dans un conteneur et OpenChamber ne peut pas confirmer qu’il redémarrera après une mise à jour. Mettez-le à jour depuis l’ordinateur qui exécute le conteneur : téléchargez ou construisez une image avec la nouvelle version, puis recréez le conteneur. Si OpenChamber a été installé dans le conteneur avec un gestionnaire de paquets, installez la nouvelle version avec ce gestionnaire via docker exec, puis exécutez docker restart.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} nécessite OpenCode {required}. Ce serveur a la version {current}. Mettez d’abord OpenCode à jour.',
   'updateDialog.actions.copyCommand': 'Commande Copier',
   'updateDialog.actions.copied': 'Copié!',
@@ -3446,6 +3488,7 @@ export const dict: LocaleDictionary = {
   'contextFileOpen.failure.tooLargeSize': 'Plus de {limit} · {size}',
   'contextFileOpen.failure.missing': '{name} est introuvable',
   'contextFileOpen.failure.unreadable': 'Impossible d’ouvrir {name}',
+  'contextFileOpen.failure.ambiguous': 'Plusieurs fichiers correspondent à {name}',
   'quota.window.5h': '5 heures',
   'quota.reset.inDuration': 'dans {duration}',
   "quota.reset.lessThanMinute": "moins d'une minute",
@@ -3751,7 +3794,7 @@ export const dict: LocaleDictionary = {
   'chat.commandAutocomplete.command.scheduleTaskDescription': 'Définir une tâche planifiée via un dialogue guidé.',
   'chat.chatInput.toast.craftGoalFailed': 'Impossible de démarrer la création du Goal',
   'chat.chatInput.toast.scheduleTaskFailed': 'Impossible de démarrer la configuration de la tâche planifiée',
-  'chat.commandAutocomplete.command.catchUpDescription': 'Rétablir le contexte : ce que vous faisiez et où reprendre.',
+  'chat.commandAutocomplete.command.catchUpDescription': 'Nouveau chat : voir le travail en cours. Chat existant : l’agent peut pousser des changements, fermer des PR et des tickets et marquer le chat comme terminé.',
   'chat.commandAutocomplete.command.debugDescription': 'Investigation guidée de la cause racine d’un bug avant de proposer une correction.',
   'chat.commandAutocomplete.command.weighDescription': 'Comparer 2 à 3 approches avec compromis et recommandation avant de vous engager.',
   'chat.commandAutocomplete.command.btwDescription': 'Posez une question annexe dans une session enfant temporaire sans interrompre cette conversation.',
@@ -3840,14 +3883,11 @@ export const dict: LocaleDictionary = {
   'chat.workStatus.subagent.needsPermission': 'demande une autorisation',
   'chat.workStatus.subagent.askedQuestion': 'a posé une question',
   'chat.workStatus.section.contextBreakdown': 'Sources de contexte',
-  'chat.workStatus.breakdown.skills': 'Compétences',
   'chat.workStatus.breakdown.pinnedNote': 'note',
   'chat.workStatus.breakdown.unpin': 'Détacher du contexte',
   'chat.workStatus.breakdown.pinnedPlan': 'plan',
-  'chat.workStatus.breakdown.memory': 'Mémoire de l’agent',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} épinglé',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} épinglés',
-  'chat.workStatus.breakdown.mcp': 'Serveurs MCP',
   'chat.workStatus.action.openChanges': 'Ouvrir les modifications',
   'chat.workStatus.action.openGit': 'Ouvrir le panneau Git',
   'chat.workStatus.action.openPr': 'Ouvrir la pull request',
@@ -4183,6 +4223,7 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.worktree.hint': 'Chaque exécution obtient son propre worktree et sa propre branche.',
   'sessions.scheduledTasks.editor.check.label': 'Exécuter seulement si',
   'sessions.scheduledTasks.editor.check.hint': 'Lance cette commande dans le dossier du projet avant chaque exécution. Si elle n\'affiche rien ou se termine avec le code 1, l\'exécution est ignorée. Sinon, sa sortie est ajoutée au prompt.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'Ignorer si la sortie n\'a pas changé depuis le dernier prompt envoyé',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Branche source',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Nettoyer le worktree après le run',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'Le worktree et sa branche sont supprimés à la fin du run.',

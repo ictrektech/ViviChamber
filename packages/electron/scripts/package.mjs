@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canaryBuildConfig } from './canary-build-config.mjs';
+import { localMacSigningArgs } from './local-mac-signing.mjs';
 import { resolveTargetArchitecture } from './target-architecture.mjs';
 
 const env = { ...process.env };
@@ -27,6 +28,9 @@ if (['darwin', 'win32'].includes(process.platform)) {
   } else {
     execFileSync('npm', args, { cwd, stdio: 'inherit' });
   }
+}
+if (process.platform === 'darwin') {
+  builderArgs.push(...localMacSigningArgs(env, builderArgs));
 }
 
 if (process.platform === 'win32' && !env.CSC_LINK && !env.WINDOWS_CSC_LINK) {

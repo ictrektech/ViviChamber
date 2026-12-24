@@ -74,7 +74,7 @@ const createOpenCode = () => {
   const admissions = eventLog();
   // `automations` holds the script waits' automations by id; `automationRefusal` set: creating one answers it.
   // `deleteFailures` counts the next deletes that answer 503; `hold` delays the next automation create until released.
-  const state = { active: {}, sessions: {}, admitted: admissions.events, seen: new Set(), automations: new Map(), created: [], automationRefusal: null, version: '2.4.1', deleteFailures: 0, hold: null };
+  const state = { active: {}, sessions: {}, admitted: admissions.events, seen: new Map(), automations: new Map(), created: [], automationRefusal: null, version: '2.4.1', deleteFailures: 0, hold: null };
   const fetchImpl = vi.fn(async (url, init = {}) => {
     const { pathname } = new URL(url);
     if (pathname === '/api/info') return json({ version: state.version });
@@ -109,10 +109,17 @@ const createOpenCode = () => {
     const match = pathname.match(/^\/api\/session\/([^/]+)\/synthetic$/);
     if (!match) return json({ error: 'not found' }, 404);
     const body = JSON.parse(init.body);
-    if (state.seen.has(body.id)) return json({ error: 'conflict' }, 409);
-    state.seen.add(body.id);
-    admissions.publish({ sessionID: decodeURIComponent(match[1]), ...body });
-    return json({ data: { id: body.id } });
+    const sessionID = decodeURIComponent(match[1]);
+    const existing = state.seen.get(body.id);
+    if (existing) {
+      if (existing.sessionID !== sessionID || existing.type !== 'synthetic') {
+        return json({ _tag: 'ConflictError', message: `Synthetic input ID conflicts with an existing durable record: ${body.id}`, resource: body.id }, 409);
+      }
+      return json({ data: { id: body.id, sessionID, type: 'synthetic' } });
+    }
+    state.seen.set(body.id, { sessionID, type: 'synthetic' });
+    admissions.publish({ sessionID, ...body });
+    return json({ data: { id: body.id, sessionID, type: 'synthetic' } });
   });
   return { state, fetchImpl, admitted: () => admissions.waitFor(() => true) };
 };
@@ -139,9 +146,9 @@ const createService = ({
   };
 };
 
-const createRuntime = async ({ dataDir, catalog = [guest()], service = createService(), openCode = createOpenCode(), timers, insideSpace, isSessionArchived = () => false, retryDelayMs = () => 5, routeWake, onComplete } = {}) => {
+const createRuntime = async ({ dataDir, catalog = [guest()], service = createService(), openCode = createOpenCode(), timers, insideSpace, readArchiveState, retryDelayMs = () => 5, routeWake, onComplete, now = 1_000_000, warn = () => {} } = {}) => {
   let eventHandler = () => {};
-  const clock = { now: 1_000_000 };
+  const clock = { now };
   // `catalogError` set: the catalog read fails with it.
   const state = { catalog, catalogError: null };
   const updates = eventLog();
@@ -160,10 +167,10 @@ const createRuntime = async ({ dataDir, catalog = [guest()], service = createSer
     now: () => clock.now,
     quietMs: 0,
     retryDelayMs,
-    warn: () => {},
+    warn,
     timers,
     insideSpace,
-    isSessionArchived,
+    readArchiveState,
     routeWake,
     onComplete,
   });
@@ -207,6 +214,27 @@ const failWrites = ({ count = 1, matches = () => true } = {}) => {
     saved.push(content);
   });
   return saved;
+};
+
+const controlledTimers = () => {
+  const pending = new Set();
+  return {
+    pending,
+    timers: {
+      setTimeout(callback, delay) {
+        const timer = { callback, delay };
+        pending.add(timer);
+        return timer;
+      },
+      clearTimeout(timer) { pending.delete(timer); },
+    },
+    async fire(delay) {
+      const timer = [...pending].find((entry) => entry.delay === delay);
+      expect(timer).toBeDefined();
+      pending.delete(timer);
+      await timer.callback();
+    },
+  };
 };
 
 const until = async (check, timeoutMs = 2_000) => {
@@ -343,6 +371,7 @@ return args.trigger`;
       openRuns: async () => 0,
       isEnabled: async () => true,
       events: {
+        stopRestored: async () => {},
         has: async (owner) => runtime.snapshot().waits.some((wait) => wait.sessionID === owner),
         start: (owner, input) => runtime.startWait({ sessionID: owner, ...input }),
         stop: (owner) => runtime.stopWaits(owner, undefined, { notify: false }),
@@ -646,11 +675,18 @@ return args.trigger`;
 
   it('ends a wait whose checks kept failing for six hours, and says so', async () => {
     const service = createService({ check: () => ({ ok: true }) });
-    const { runtime, openCode, advance, removed } = await createRuntime({ service });
+    const dataDir = await makeDataDir();
+    const first = await createRuntime({ service, dataDir });
+    const { runtime } = first;
     await runtime.startWait({ sessionID: SESSION, directory: DIRECTORY, source: 'wait-kit/timer', args: { seconds: 5 } });
 
+    await first.advance();
+    await first.advance(5 * 60 * 60_000);
+    runtime.stop();
+    await runtime.flush();
+    const { openCode, advance, removed } = await createRuntime({ service, dataDir, now: first.clock.now + 8 * 60 * 60_000 });
     await advance();
-    await advance(5 * 60 * 60_000);
+    expect(JSON.parse(await fs.readFile(path.join(dataDir, 'extension-waits.json'), 'utf8')).waits[0].wake).toBeNull();
     expect(openCode.state.admitted).toHaveLength(0);
     await advance(60 * 60_000);
     await openCode.admitted();
@@ -1169,6 +1205,7 @@ return args.trigger`;
 
     it('runs the script as an OpenCode automation and wakes the session with what it returned', async () => {
       const { runtime, openCode, advance, removed } = await createRuntime({ catalog: [] });
+      openCode.state.version = '2.6.0';
 
       const answer = await startScript(runtime, { code: CODE, minutes: 5 });
       expect(answer.waiting).toMatchObject({ source: 'script', extension: 'OpenChamber', title: 'Script', label: 'every 5 minutes', args: { code: CODE, minutes: 5, hours: 24 }, status: 'waiting' });
@@ -1176,6 +1213,7 @@ return args.trigger`;
         sessionID: SESSION,
         trigger: { type: 'every', every: '5 minutes' },
         action: { type: 'code', code: expect.stringContaining(CODE) },
+        timeout: '30 seconds',
         expires: 'in 24 hours',
       }]);
 
@@ -1235,6 +1273,37 @@ return args.trigger`;
       await removed();
     });
 
+    it('keeps the run history of the automation on the public row while it waits', async () => {
+      const { runtime, openCode, advance } = await createRuntime({ catalog: [] });
+      const answer = await startScript(runtime, { code: CODE, minutes: 1 });
+      expect(answer.waiting).not.toHaveProperty('runCount');
+      const checked = async (fields) => {
+        openCode.state.automations.set('aut_1', { id: 'aut_1', status: 'active', ...fields });
+        await advance(MINUTE);
+        const [row] = runtime.snapshot().waits;
+        expect((await runtime.listWaits(SESSION)).waiting).toEqual([row]);
+        return row;
+      };
+      expect(await checked({ runCount: 3, lastRunAt: 1_700_000_000_000 })).toMatchObject({ source: 'script', status: 'waiting', runCount: 3, lastRunAt: 1_700_000_000_000 });
+      // A field OpenCode leaves out or garbles keeps its last reading.
+      expect(await checked({ runCount: 4 })).toMatchObject({ runCount: 4, lastRunAt: 1_700_000_000_000 });
+      expect(await checked({ runCount: 'many', lastRunAt: 1_700_000_060_000 })).toMatchObject({ runCount: 4, lastRunAt: 1_700_000_060_000 });
+      expect(await checked({})).toMatchObject({ runCount: 4, lastRunAt: 1_700_000_060_000 });
+      await runtime.stopWaits(SESSION);
+      expect(await until(() => openCode.state.automations.size === 0)).toBe(true);
+    });
+
+    it('keeps an extension\'s own state private, even under the same field names', async () => {
+      const service = createService({ start: () => ({ ok: true, state: { runCount: 7, lastRunAt: 1_700_000_000_000 } }) });
+      const { runtime } = await createRuntime({ service });
+      await runtime.startWait({ sessionID: SESSION, directory: DIRECTORY, source: 'wait-kit/timer', args: { seconds: 5 } });
+      for (const [row] of [runtime.snapshot().waits, (await runtime.listWaits(SESSION)).waiting]) {
+        expect(row).toMatchObject({ source: 'wait-kit/timer' });
+        expect(row).not.toHaveProperty('runCount');
+        expect(row).not.toHaveProperty('lastRunAt');
+      }
+    });
+
     it('keeps what the script returned, and escapes it inside the message', async () => {
       const { runtime, openCode, advance, removed } = await createRuntime({ catalog: [] });
       await startScript(runtime, { code: CODE, minutes: 1 });
@@ -1276,7 +1345,7 @@ return args.trigger`;
 
     it('stops checking and deletes the automation once the session is archived', async () => {
       const archived = new Set();
-      const { runtime, openCode, advance } = await createRuntime({ catalog: [], isSessionArchived: (sessionID) => archived.has(sessionID) });
+      const { runtime, openCode, advance } = await createRuntime({ catalog: [], readArchiveState: async (sessionID) => archived.has(sessionID) ? 'archived' : 'active' });
       await startScript(runtime, { code: CODE, minutes: 1 });
       archived.add(SESSION);
       await advance(MINUTE);
@@ -1363,6 +1432,76 @@ return args.trigger`;
   });
 
   describe('the built-in timer', () => {
+    it('retries an unknown archive state without waking an archived session', async () => {
+      const readArchiveState = vi.fn().mockResolvedValueOnce('unknown').mockResolvedValue('archived');
+      const { runtime, openCode, advance, removed } = await createRuntime({ readArchiveState });
+      await startTimer(runtime, { minutes: 1 });
+      await advance(60_000);
+      await removed();
+      expect(openCode.state.admitted).toEqual([]);
+      expect(readArchiveState).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the delivery backoff when a timer fires during the check pass', async () => {
+      const delays = [];
+      const timers = {
+        setTimeout(callback, delay) {
+          delays.push(delay);
+          if (delay === 0) queueMicrotask(callback);
+          return {};
+        },
+        clearTimeout() {},
+      };
+      let release;
+      const blocked = new Promise((resolve) => { release = resolve; });
+      const routeWake = async () => { await blocked; throw new Error('offline'); };
+      const { runtime, advance } = await createRuntime({ timers, routeWake, retryDelayMs: () => 2000 });
+      await startTimer(runtime, { minutes: 1 });
+      await advance(60_000);
+      release();
+      await setImmediate();
+      expect(delays.filter((delay) => delay === 0)).toHaveLength(1);
+      expect(delays.at(-1)).toBe(2000);
+    });
+
+    it('keeps a failed wake on its own retry time when another timer comes due or the session goes idle', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const attempts = [];
+      let failFirst = true;
+      const routeWake = async (_sessionID, _wake, waitId) => {
+        attempts.push(waitId);
+        if (waitId === first.waiting.waitId && failFirst) throw new Error('offline');
+        return true;
+      };
+      const { runtime, advance, emit, removed } = await createRuntime({ catalog: [], timers: { setTimeout, clearTimeout }, routeWake, retryDelayMs: () => 90_000 });
+      const first = await startTimer(runtime, { minutes: 1 });
+      const second = await startTimer(runtime, { minutes: 2 });
+
+      await advance(MINUTE);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts).toEqual([first.waiting.waitId]);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      emit({ type: 'session.status', properties: { sessionID: SESSION, status: { type: 'idle' } } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts).toEqual([first.waiting.waitId]);
+
+      await advance(MINUTE);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(runtime.snapshot().waits).toHaveLength(1));
+      // The session stays busy delivering until the removal is on disk.
+      await runtime.flush();
+      await setImmediate();
+      expect(attempts).toEqual([first.waiting.waitId, second.waiting.waitId]);
+
+      failFirst = false;
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(attempts).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(11_000);
+      await removed();
+      expect(attempts).toEqual([first.waiting.waitId, second.waiting.waitId, first.waiting.waitId]);
+    });
+
     const MINUTE = 60_000;
     const startTimer = (runtime, args, sessionID = SESSION) => runtime.startWait({ sessionID, directory: DIRECTORY, source: 'timer', args });
 
@@ -1373,6 +1512,7 @@ return args.trigger`;
       expect(answer.waiting).toMatchObject({ source: 'timer', extension: 'OpenChamber', title: 'Timer', label: '5 min', args: { minutes: 5 }, status: 'waiting' });
       expect(answer.next).toContain('in 5 minutes');
       expect(answer.next).toContain('call wait.start again only for something still pending that will not wake you itself');
+      expect(answer.next).toContain(`This wait is active: if it only watches a subagent or ownWork session that reports back, stop it now with wait.stop and waitId "${answer.waiting.waitId}"`);
       expect(answer.next).not.toContain('call wait.start again to keep waiting');
 
       await advance(4 * MINUTE);
@@ -1526,27 +1666,6 @@ return args.trigger`;
   });
 
   describe('OpenCode readiness and reconnect recovery', () => {
-    function controlledTimers() {
-      const pending = new Set();
-      return {
-        pending,
-        timers: {
-          setTimeout(callback, delay) {
-            const timer = { callback, delay };
-            pending.add(timer);
-            return timer;
-          },
-          clearTimeout(timer) { pending.delete(timer); },
-        },
-        async fire(delay) {
-          const timer = [...pending].find((entry) => entry.delay === delay);
-          expect(timer).toBeDefined();
-          pending.delete(timer);
-          await timer.callback();
-        },
-      };
-    }
-
     it('saves an expired timer locally and waits for OpenCode before delivery and script checks', async () => {
       const dataDir = await makeDataDir();
       const nowMs = 1_000_000;
@@ -1732,6 +1851,198 @@ return args.trigger`;
       expect(backoff).toHaveBeenLastCalledWith(1);
       await clock.fire(1);
       expect(openCode.state.admitted).toHaveLength(1);
+    });
+  });
+
+  describe('synthetic HTTP 409 conflict handling', () => {
+    it('settles a lost-response retry via OpenCode 200 idempotency without duplicating or warning', async () => {
+      const dataDir = await makeDataDir();
+      const warnings = [];
+      const openCode = createOpenCode();
+      const admit = openCode.fetchImpl;
+      let dropFirstResponse = true;
+      openCode.fetchImpl = vi.fn(async (url, init) => {
+        const response = await admit(url, init);
+        if (dropFirstResponse && new URL(url).pathname.endsWith('/synthetic') && response.ok) {
+          dropFirstResponse = false;
+          throw new Error('response lost after admission');
+        }
+        return response;
+      });
+      const service = createService({ check: (body) => ({ results: body.waits.map((wait) => ({ id: wait.id, fired: true, summary: 'Secret payload text' })) }) });
+      const { runtime, advance, removed } = await createRuntime({ dataDir, service, openCode, warn: (...args) => warnings.push(args.join(' ')) });
+      await runtime.startWait({ sessionID: SESSION, directory: DIRECTORY, source: 'wait-kit/timer', args: { seconds: 5 } });
+
+      await advance();
+      await removed();
+      await runtime.flush();
+
+      const syntheticPosts = openCode.fetchImpl.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/synthetic'));
+      expect(syntheticPosts).toHaveLength(2);
+      expect(JSON.parse(syntheticPosts[1][1].body).id).toBe(JSON.parse(syntheticPosts[0][1].body).id);
+      expect(openCode.state.admitted).toHaveLength(1);
+      expect(warnings).toEqual([]);
+    });
+
+    it('reconciles a transient promotion-race 409 on the same message ID without rotating or duplicating', async () => {
+      const warnings = [];
+      const openCode = createOpenCode();
+      const admit = openCode.fetchImpl;
+      let raceOnce = true;
+      openCode.fetchImpl = vi.fn(async (url, init) => {
+        if (raceOnce && new URL(url).pathname.endsWith('/synthetic')) {
+          raceOnce = false;
+          const body = JSON.parse(init.body);
+          openCode.state.seen.set(body.id, { sessionID: SESSION, type: 'synthetic' });
+          return json({ _tag: 'ConflictError', message: `Synthetic input ID conflicts with an existing durable record: ${body.id}`, resource: body.id }, 409);
+        }
+        return admit(url, init);
+      });
+      const service = createService({ check: (body) => ({ results: body.waits.map((wait) => ({ id: wait.id, fired: true, summary: 'Private wake body' })) }) });
+      const { runtime, advance, removed } = await createRuntime({ service, openCode, warn: (...args) => warnings.push(args.join(' ')) });
+      const started = await runtime.startWait({ sessionID: SESSION, directory: DIRECTORY, source: 'wait-kit/timer', args: { seconds: 5 } });
+
+      await advance();
+      await removed();
+
+      const syntheticPosts = openCode.fetchImpl.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/synthetic'));
+      expect(syntheticPosts).toHaveLength(2);
+      expect(JSON.parse(syntheticPosts[1][1].body).id).toBe(JSON.parse(syntheticPosts[0][1].body).id);
+      expect(openCode.state.admitted).toHaveLength(0);
+      expect(warnings).toHaveLength(2);
+      expect(warnings[0]).toContain(started.waiting.waitId);
+      expect(warnings[0]).toContain('status=409');
+      expect(warnings.join('\n')).not.toContain('Private wake body');
+    });
+
+    it('recovers from a genuine incompatible 409 ID conflict by persisting a fresh message ID and delivering once', async () => {
+      const dataDir = await makeDataDir();
+      const warnings = [];
+      const openCode = createOpenCode();
+      const conflictingId = 'msg_000000000001conflict000001';
+      openCode.state.seen.set(conflictingId, { sessionID: 'ses_other', type: 'user' });
+      await fs.writeFile(path.join(dataDir, 'extension-waits.json'), JSON.stringify({
+        version: 1,
+        revision: 1,
+        waits: [{
+          id: 'wait_conflict01',
+          sessionID: SESSION,
+          directory: DIRECTORY,
+          guestId: null,
+          extensionName: null,
+          type: 'timer',
+          title: 'Timer',
+          label: '1 min',
+          args: { minutes: 1 },
+          state: null,
+          startedAt: 940_000,
+          nextCheckAt: 1_000_000,
+          failingSince: null,
+          wake: { outcome: 'fired', summary: 'Sensitive timer note', messageID: conflictingId },
+        }],
+      }));
+
+      const { runtime, removed } = await createRuntime({ dataDir, openCode, catalog: [], warn: (...args) => warnings.push(args.join(' ')) });
+      await runtime.load();
+      await openCode.admitted();
+      await removed();
+      await runtime.flush();
+
+      const postedIds = openCode.fetchImpl.mock.calls
+        .filter(([url]) => new URL(url).pathname.endsWith('/synthetic'))
+        .map(([, init]) => JSON.parse(init.body).id);
+      expect(postedIds).toHaveLength(3);
+      expect(postedIds[0]).toBe(conflictingId);
+      expect(postedIds[1]).toBe(conflictingId);
+      expect(postedIds[2]).not.toBe(conflictingId);
+      expect(openCode.state.admitted).toHaveLength(1);
+      expect(openCode.state.admitted[0].id).toBe(postedIds[2]);
+      expect(warnings.some((line) => line.includes('wait_conflict01') && line.includes(conflictingId) && line.includes(postedIds[2]))).toBe(true);
+      expect(warnings.join('\n')).not.toContain('Sensitive timer note');
+    });
+
+    it('rotates at most once and retries up to the failure cap when HTTP 409 persists', async () => {
+      const clock = controlledTimers();
+      const warnings = [];
+      const openCode = createOpenCode();
+      const admit = openCode.fetchImpl;
+      openCode.fetchImpl = vi.fn(async (url, init) => {
+        if (new URL(url).pathname.endsWith('/synthetic')) {
+          const body = JSON.parse(init.body);
+          return json({ _tag: 'ConflictError', message: `Synthetic input ID conflicts with an existing durable record: ${body.id}`, resource: body.id }, 409);
+        }
+        return admit(url, init);
+      });
+      const { runtime, advance } = await createRuntime({
+        catalog: [],
+        openCode,
+        timers: clock.timers,
+        retryDelayMs: () => 5,
+        warn: (...args) => warnings.push(args.join(' ')),
+      });
+      await runtime.startWait({ sessionID: SESSION, directory: DIRECTORY, source: 'timer', args: { minutes: 1 } });
+
+      await advance(60_000);
+      await clock.fire(0);
+      expect(runtime.snapshot().waits).toHaveLength(1);
+      for (let attempt = 2; attempt <= 8; attempt += 1) await clock.fire(5);
+      await runtime.flush();
+
+      const postedIds = openCode.fetchImpl.mock.calls
+        .filter(([url]) => new URL(url).pathname.endsWith('/synthetic'))
+        .map(([, init]) => JSON.parse(init.body).id);
+      expect(new Set(postedIds).size).toBe(2);
+      expect(openCode.state.admitted).toEqual([]);
+      expect(runtime.snapshot().waits).toEqual([]);
+      expect(warnings.some((line) => line.includes('giving up waking') && line.includes('status=409') && line.includes('reason=delivery-failed'))).toBe(true);
+    });
+
+    it('rolls back and never posts an unsaved replacement ID when rotation persistence fails', async () => {
+      const dataDir = await makeDataDir();
+      const clock = controlledTimers();
+      const openCode = createOpenCode();
+      const conflictingId = 'msg_000000000001diskfail000001';
+      openCode.state.seen.set(conflictingId, { sessionID: 'ses_other', type: 'user' });
+      await fs.writeFile(path.join(dataDir, 'extension-waits.json'), JSON.stringify({
+        version: 1,
+        revision: 1,
+        waits: [{
+          id: 'wait_diskfail1',
+          sessionID: SESSION,
+          directory: DIRECTORY,
+          guestId: null,
+          extensionName: null,
+          type: 'timer',
+          title: 'Timer',
+          label: '1 min',
+          args: { minutes: 1 },
+          state: null,
+          startedAt: 940_000,
+          nextCheckAt: 1_000_000,
+          failingSince: null,
+          wake: { outcome: 'fired', summary: '1 minute passed.', messageID: conflictingId },
+        }],
+      }));
+
+      const saved = failWrites({ count: 1, matches: (content) => content.includes('wait_diskfail1') && !content.includes(conflictingId) });
+      const { runtime } = await createRuntime({ dataDir, catalog: [], openCode, timers: clock.timers, retryDelayMs: () => 5 });
+      await runtime.load();
+      await clock.fire(0);
+
+      const firstPassIds = openCode.fetchImpl.mock.calls
+        .filter(([url]) => new URL(url).pathname.endsWith('/synthetic'))
+        .map(([, init]) => JSON.parse(init.body).id);
+      expect(firstPassIds).toEqual([conflictingId, conflictingId]);
+      expect(openCode.state.admitted).toEqual([]);
+      expect(runtime.snapshot().waits).toHaveLength(1);
+
+      await clock.fire(5);
+      await runtime.flush();
+      expect(openCode.state.admitted).toHaveLength(1);
+      expect(openCode.state.admitted[0].id).not.toBe(conflictingId);
+      const savedIds = saved.flatMap((content) => JSON.parse(content).waits.map((wait) => wait.wake?.messageID).filter(Boolean));
+      expect(savedIds).toContain(openCode.state.admitted[0].id);
+      expect(runtime.snapshot().waits).toEqual([]);
     });
   });
 });

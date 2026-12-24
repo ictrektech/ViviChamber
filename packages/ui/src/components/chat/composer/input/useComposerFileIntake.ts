@@ -9,7 +9,7 @@ import type { useComposerLargePasteState } from './useComposerLargePasteState';
 import type { useComposerMobileShell } from './useComposerMobileShell';
 import React from 'react';
 import { useUIStore } from '@/stores/useUIStore';
-import { MAX_ATTACHMENT_BYTES, MAX_INLINE_ATTACHMENT_BYTES, useInputStore, type AddAttachedFileOptions } from '@/sync/input-store';
+import { MAX_SAVED_ATTACHMENT_BYTES, MAX_INLINE_ATTACHMENT_BYTES, useInputStore, type AddAttachedFileOptions } from '@/sync/input-store';
 import { getChatDraftIdentityKey, workDraftIdOfComposerKey, type ChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { resolveOpenWorkDraftIdentity } from './composerDraftIdentity';
 import { toast } from '@/components/ui';
@@ -54,18 +54,25 @@ export function useComposerFileIntake({
     const { largeTextPasteOfferIdRef, setLargeTextPasteOffer } = largePasteState;
     const { mobileShell } = mobileShellState;
 
-    const insertCitationAtSelection = React.useCallback((citationText: string, leadingText: string) => {
+    const insertCitationAtSelection = React.useCallback((
+        citationText: string,
+        leadingText: string,
+        options?: { spaceAtEnd?: boolean },
+    ) => {
         if (!citationText && !leadingText) return;
         const editor = composerRef.current;
         const currentMessage = editor?.getValue() ?? composerText.get();
         const selectionStart = editor?.getSelection().start ?? currentMessage.length;
         const selectionEnd = editor?.getSelection().end ?? currentMessage.length;
+        const after = currentMessage.slice(selectionEnd);
         const insertionText = withInlineInsertionBoundaries(
             buildImagePasteInsertion(leadingText, citationText),
             currentMessage.slice(0, selectionStart),
-            currentMessage.slice(selectionEnd),
+            after,
+            options,
         );
-        insertTextAtSelection(insertionText, getFileMentionInputSourceForInsertedText(insertionText));
+        const linkEnd = options?.spaceAtEnd && after ? insertionText.trimEnd().length : undefined;
+        insertTextAtSelection(insertionText, getFileMentionInputSourceForInsertedText(insertionText), linkEnd);
     }, [insertTextAtSelection, composerText, composerRef]);
 
     const saveImageCopies = useUIStore((state) => state.attachmentSaveMode !== 'none');
@@ -250,7 +257,7 @@ export function useComposerFileIntake({
                 }, { shared: true, saveOnSend: 'reference' });
                 followDraft(used);
             } catch {
-                rejected.push({ name: file.name, reason: file.size > MAX_ATTACHMENT_BYTES ? 'too-large' : 'unreadable' });
+                rejected.push({ name: file.name, reason: file.size > MAX_SAVED_ATTACHMENT_BYTES ? 'too-large' : 'unreadable' });
             } finally {
                 reserved.delete(file.name);
             }

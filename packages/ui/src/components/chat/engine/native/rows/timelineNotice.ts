@@ -7,6 +7,7 @@ import type { Message } from '@/lib/opencode/model';
 import type { PromptOrigin } from '@/lib/opencode/prompt-origin';
 import { readSessionNotice, sessionNoticePart } from '@/lib/opencode/session-notices';
 import { isRunningSubagentRunMessage, readSubagentRun } from '@/lib/opencode/subagent-run';
+import { OPENCODE_TOOLS } from '@/lib/opencode/tools';
 import { readShareAnswer } from '@/lib/share-pages/answer';
 import { cn } from '@/lib/utils';
 import { readWorkflowReport } from '@/lib/workflows/report';
@@ -14,10 +15,10 @@ import { isBackgroundReportEntry, isTimelineNoticeRole } from '../../../lib/time
 import { getFullText } from '../../../lib/messagePreview';
 import type { ChatMessageEntry } from '../../../lib/turns/types';
 import { shellCommandOf } from '../../../message/shellCommandOf';
-import { REWIND_MODES } from '../../../message/rewindModes';
+import { rewindModesFor } from '../../../message/rewindModes';
 import { UserActionOverlay } from '../user/UserActionOverlay';
 import { toShellRow, toSubagentToolPart } from '../../../message/timelineNoticeToolParts';
-import { NAME_SLOT, readWake, WORKFLOW_REPORT_ICONS } from '../../../message/wake';
+import { NAME_SLOT, readWake, subagentWake, WORKFLOW_REPORT_ICONS } from '../../../message/wake';
 import { machinePlaceLabel } from '../../../machinePlaceLabel';
 import { createSessionNotice } from '../assistant/sessionNotice';
 import { el, iconElement, syncAttribute, syncChildren, syncClass, syncText } from '../dom';
@@ -157,7 +158,9 @@ export class TimelineNoticeView {
             }
         } else if (data?.kind === 'compaction') this.drawCompaction(data.info);
         else if (data) {
-            const wake = readWake(info, t);
+            const wake = data.kind === 'called'
+                ? subagentWake(data.run, t, 'notice', context.agents, context.toolRows?.resolvePresentation(OPENCODE_TOOLS.subagent)?.title)
+                : readWake(info, t);
             if (!wake) return;
             const answer = data.kind === 'dispatched' || data.kind === 'called';
             const place = data.kind === 'dispatched' && context.notices?.hasPairedMachines
@@ -172,7 +175,7 @@ export class TimelineNoticeView {
                 text, icon: data.kind === 'workflow' ? WORKFLOW_REPORT_ICONS[data.workflow.state] : wake.icon, failed: wake.failed,
                 title: () => share ? [summary ? t('chat.sharePage.answer.title', { label: share.label, summary })
                     : t('chat.sharePage.answer.titleUntitled', { label: share.label })] : data.kind === 'wake' ? [wake.title]
-                    : wakeTitle(data.kind === 'called' && data.run.state === 'running' ? t('chat.exchange.subagentFinished', { title: NAME_SLOT }) : wake.title, wake.name),
+                    : wakeTitle(wake.title, wake.name),
                 place,
                 expand: t(answer ? 'chat.dispatchedSession.showAnswer' : workflow ? 'chat.workflow.report.show' : share ? 'chat.sharePage.answer.show' : 'chat.sessionNotice.showDetails'),
                 collapse: t(answer ? 'chat.dispatchedSession.hideAnswer' : workflow ? 'chat.workflow.report.hide' : share ? 'chat.sharePage.answer.hide' : 'chat.sessionNotice.hideDetails'),
@@ -245,11 +248,16 @@ export class TimelineNoticeView {
         if (canCut && notices?.surface !== 'peek') {
             this.actions ??= el('div');
             this.revert ??= noticeAction('arrow-go-back', () => {
+                if (this.context.conversationOnlyRewind === undefined) return;
+                const { sessionID, id } = this.input.message.info;
+                if (!this.context.conversationOnlyRewind) {
+                    this.context.notices?.revert(sessionID, id, { files: true });
+                    return;
+                }
                 const anchor = this.revert?.button;
                 const overlays = this.context.overlays;
                 if (!anchor || !overlays) return;
                 if (this.revertOverlay) { this.closeRewindMenu(true); return; }
-                const { sessionID, id } = this.input.message.info;
                 const { i18n: { t }, device } = this.context;
                 const sheet = device.isMobile || device.isTablet;
                 syncAttribute(anchor, 'data-popup-open', '');
@@ -258,15 +266,18 @@ export class TimelineNoticeView {
                     anchor, sheet, title: t('chat.messageBody.actions.revert'), timestamp: null,
                     initialItem: document.activeElement === anchor ? 'first' : undefined,
                     close: (restoreFocus) => this.closeRewindMenu(restoreFocus),
-                    actions: REWIND_MODES.map(({ label, files }) => ({
+                    actions: rewindModesFor(this.context.conversationOnlyRewind).map(({ label, files }) => ({
                         id: label, label: t(label), icon: 'arrow-go-back' as const,
                         run: () => this.context.notices?.revert(sessionID, id, { files }),
                     })),
                 }));
             });
+            if (!this.context.conversationOnlyRewind) this.closeRewindMenu(false);
             this.revert.update(t('chat.messageBody.actions.revertAria'), t('chat.messageBody.actions.revert'));
-            syncAttribute(this.revert.button, 'aria-haspopup', this.context.device.isMobile || this.context.device.isTablet ? 'dialog' : 'menu');
-            syncAttribute(this.revert.button, 'aria-expanded', String(Boolean(this.revertOverlay)));
+            syncAttribute(this.revert.button, 'disabled', this.context.conversationOnlyRewind === undefined ? '' : undefined);
+            syncAttribute(this.revert.button, 'aria-haspopup', this.context.conversationOnlyRewind
+                ? (this.context.device.isMobile || this.context.device.isTablet ? 'dialog' : 'menu') : undefined);
+            syncAttribute(this.revert.button, 'aria-expanded', this.context.conversationOnlyRewind ? String(Boolean(this.revertOverlay)) : undefined);
             const buttons = [this.revert.button];
             if (notices?.surface !== 'mini-chat') {
                 this.fork ??= noticeAction('git-branch', () => {

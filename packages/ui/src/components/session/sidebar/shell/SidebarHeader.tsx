@@ -103,6 +103,8 @@ export function SidebarHeader(props: Props): React.ReactNode {
   const showOtherMachines = useSessionDisplayStore((state) => state.showOtherMachines);
   const setShowSubagentSessions = useSessionDisplayStore((state) => state.setShowSubagentSessions);
   const setDetailedZoneRows = useSessionDisplayStore((state) => state.setDetailedZoneRows);
+  const groupWorktreeSessions = useSessionDisplayStore((state) => state.groupWorktreeSessions);
+  const setGroupWorktreeSessions = useSessionDisplayStore((state) => state.setGroupWorktreeSessions);
   const worktreeNameByBranch = useSessionDisplayStore((state) => state.worktreeNameByBranch);
   const setWorktreeNameByBranch = useSessionDisplayStore((state) => state.setWorktreeNameByBranch);
   const projectSortOrder = useSessionDisplayStore((state) => state.projectSortOrder);
@@ -201,7 +203,11 @@ export function SidebarHeader(props: Props): React.ReactNode {
         setShowSubagentSessions(!showSubagentSessions);
         void updateDesktopSettings({ sidebarShowSubagentSessions: !showSubagentSessions });
       })}
-      {hasMachines ? toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.showOtherMachines', icon: 'server' }, showOtherMachines, toggleSidebarMachines) : null}
+      {hasMachines ? toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.showOtherMachines', icon: 'machine' }, showOtherMachines, toggleSidebarMachines) : null}
+      {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.groupWorktreeSessions', icon: 'worktree' }, groupWorktreeSessions, () => {
+        setGroupWorktreeSessions(!groupWorktreeSessions);
+        void updateDesktopSettings({ sidebarGroupWorktreeSessions: !groupWorktreeSessions });
+      })}
       {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.worktreeNameByBranch', icon: 'git-branch' }, worktreeNameByBranch, () => {
         setWorktreeNameByBranch(!worktreeNameByBranch);
         void updateDesktopSettings({ sidebarWorktreeNameByBranch: !worktreeNameByBranch });

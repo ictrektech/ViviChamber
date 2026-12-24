@@ -159,6 +159,15 @@ can walk for a minute.
 
 ### Why workspace search reads ignored paths per repository
 
+`/api/fs/find-by-name` answers file links from one cached `git ls-files` listing
+per folder (`workspace-file-names.ts`). Lookups during render use only that
+listing, so a reply full of paths starts at most one Git process per 30 s. Git
+still lists tracked files deleted from the working copy, and the cache misses
+files created since, so a click sends `live=true`: its matches are checked on
+disk, and when none exists the folder is listed again, unless that listing
+already started after the click. Only a file known to be gone is dropped. One
+that cannot be checked stays, and opening it reports the reason.
+
 Workspace search runs `git ls-files --others --ignored --exclude-standard
 --directory -z` once per repository in each query. Per-directory `check-ignore`
 spawned hundreds of Git processes in a copied checkout; batching its input still
@@ -350,7 +359,7 @@ The expiry timer releases output when no client reads it. A host can sleep past 
 
 Automatic Git path queries reuse the directory's environment variables without rerunning its environment command. Other exec commands may refresh that state while retaining the terminal's augmented PATH.
 
-### Why raw responses serve single ranges and not multipart bodies
+### Why raw and preview responses serve single ranges
 
 The media viewer's consumers request single spans, so multi-range headers receive the whole file without multipart machinery. Streaming keeps large recordings and PDFs out of server memory; empty files bypass range streams, files open before span headers commit, and response closure destroys the stream because `pipe()` alone can leave a paused source holding its file handle.
 
@@ -390,6 +399,14 @@ Git startup and Windows untracked-file walks make repeated name lookups expensiv
 
 Opening a folder through its default handler respects replacement file managers. File selection inside a folder remains Explorer-specific. `windows-shell-open.ts` runs both through PowerShell `Start-Process`, and the desktop app's project header button imports the same helper so every way to open a project folder lands in the same file manager.
 
+### Why Windows folder reveal restores a hidden Explorer window
+
+When Explorer already has a hidden window for a folder, ShellExecute routes the folder to that window without showing it, so clicking a folder link appears to do nothing. After `Start-Process`, `openWindowsFolder` looks in `Shell.Application.Windows()` for a hidden window that belongs to `explorer.exe` and shows the same folder, and calls `Shell.Application.Open(path)`, which shows that window again. Paths are compared decoded, so names with spaces or `#` match.
+
+The check runs only when the `Directory` and `Folder` registrations in `HKEY_CLASSES_ROOT` positively name Explorer: the default verb's whole command is the Windows `explorer.exe`, and its `DelegateExecute`, which Windows prefers over the command, is absent or the shell's own folder handler, which stock Windows registers next to the Explorer command (`STOCK_EXPLORER_DELEGATE_EXECUTE`). Stock Windows gives `Directory` the default verb `none` and no `open`, so `Folder` decides there. A command that only mentions `explorer.exe` can belong to a replacement such as Directory Opus, so any other or unreadable registration leaves the default launch alone.
+
+A failed `Start-Process` ends the script with a nonzero exit, and the caller reports it. Everything after a successful launch is best effort and exits 0, because the folder has already been handed to its handler.
+
 ### Why the Windows reveal path travels in an environment variable and not in the command text
 
 PowerShell ends a single-quoted string at `'` and also at the typographic quotes U+2018 to U+201B, which folder names carry after autocorrect. With the path inside the command, `Bob’s app` failed to open, and a folder named `x’;calc;’` ran `calc`. Read from `$env:` the path is never parsed as code, so no escaping rule has to keep up with PowerShell's quote set.
@@ -413,6 +430,7 @@ The Git service validates a selected commit identity before planning or spawning
 - `GET /api/fs/directory-stat?path=...` uses one `stat` without listing contents or resolving project topology. It follows the same authenticated directory-discovery path policy as `/api/fs/list`, including targets outside the active workspace. A directory returns `{ isDirectory: true }`; `ENOENT` returns `not-found`, and a file or `ENOTDIR` returns `not-directory`. Permission and other failures remain distinct from a missing path. VS Code explicitly returns 501, so the shared client treats its probe as unknown.
 - HTML previews are untrusted content. Authenticated `POST /api/fs/preview` takes `{ path }` and returns `{ grant, expiresAt }`. The read root is the project, or the page's own folder for a managed base or a page opened outside the workspace with `allowOutsideWorkspace=true`. The grant expires after ten idle minutes.
 - `GET /api/fs/preview/<grant>/<absolute path>` needs no session. Relative URLs carry the grant. Every request, including embeds and inline reads, must stay under the grant's base and resolve inside its canonical read root. Other managed roots confer no access. A boundary violation or invalid grant returns 403. CORS alone cannot protect bytes from a client holding the URL.
+- Preview assets use the raw route's single-range stream under the preview sandbox and 100 MiB file limit. HTML always returns the full document because injecting the annotation bridge changes its byte offsets.
 - Preview files use `sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads` without `allow-same-origin`, even in a separate tab. `Access-Control-Allow-Origin: null` lets the opaque page fetch permitted assets. The first script in HTML is `preview-bridge.js`. It runs the parent's annotation code in that sandbox and substitutes in-memory storage and an empty cookie for APIs that throw on opaque origins. Injection follows the head, html or doctype anchor to preserve standards mode and skips UTF-16 pages.
 - Raw HTML and XHTML download as attachments. Raw HTML, XML, SVG and JavaScript responses carry `sandbox` and `nosniff` even for byte ranges. SVG stays embeddable as an image. Both routes retain the server's frame restrictions.
 - `GET /api/fs/raw` answers one `Range: bytes=…` span with `206`, `Content-Range` and a stream from disk (`byte-range.js` reduces the header to a span). Media elements send a span on every seek, and Chromium and WebKit refuse to seek without a `206`, so the viewer's audio and video players depend on this. A whole-file request streams from disk the same way, so a large PDF or recording never sits in server memory. The MIME table (`FILE_MIME_MAP`) is shared with `/api/fs/preview` and covers images, PDF, audio, video, fonts, CSV/TSV and Mermaid.

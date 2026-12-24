@@ -323,9 +323,12 @@ A Changes tab opened without a scope (the context rail, multirun) stores
 `diffScope: null`, and `DiffView` opens it on Branch whenever the Branch scope
 is offered, else on the working tree. The Branch scope is offered whenever the
 checked-out branch has a comparison base (chosen, the open pull request's, the
-one it was created from, or the default branch; never the branch itself), so a
-repository without a remote gets it from the reflog and the default branch
-does not get it at all. The default follows the branch until the person picks a scope,
+one it was created from, or the default branch; automatic bases are never the
+branch itself or its own remote-tracking copy, while an explicit choice may
+name that copy), so a repository without a remote gets it from the reflog and
+the default branch does not get it at all. A tab whose stored scope is Branch
+also offers it while another ref can be chosen by hand, including the branch's
+own remote-tracking copy. The default follows the branch until the person picks a scope,
 which is persisted on the tab; coercing a default Branch view back to the
 working tree is not persisted either. Such a tab starts on Branch and shows
 the base being resolved until the base is known; it moves to the working tree
@@ -336,7 +339,10 @@ view take the same base for a new pull request, for updates and for the
 target Re-integrate commits starts on (`useBranchPullRequestBase`): a base
 chosen for the branch, its open pull request's target, or the parent the
 server recorded or detected (a lower layer of a stack, the branch a restack
-landed on), and the worktree's own guess only when none of those answers. The Git view,
+landed on), and the worktree's own guess only when none of those answers. A
+chosen base naming the branch itself, such as its own remote-tracking copy,
+is skipped when choosing a pull request target, so the open pull request's
+target or detected parent still wins. The Git view,
 Changes, mobile Changes and Walkthrough each ask for the branch's pull request
 themselves (`hooks/useBranchPullRequestRequest.ts`) while shown: the base
 prefers its target, and the Git header's pull request chip reads the same
@@ -444,8 +450,9 @@ Changes and the walkthrough search their whole changeset from one bar
 (`diffFind/`). Cmd/Ctrl+F opens it through the `find_in_file` registration,
 which declines while the surface is hidden, while another surface's text field
 holds focus, and for a key pressed inside another element marked
-`data-find-surface` (Files carries it too); Files, the Markdown preview and the
-chat composer then keep the key. A Cmd/Ctrl-click on a word opens the bar on
+`data-find-surface` (Files carries it too) or anywhere in another context panel,
+whose tabs and header sit outside its surface; Files, the Markdown preview and
+the chat composer then keep the key, whichever registered first. A Cmd/Ctrl-click on a word opens the bar on
 that word and lands on the next occurrence after the clicked one, told apart by
 side, since a deletion and an addition row can share a line number and offset.
 
@@ -1013,6 +1020,14 @@ group picked while browsing does not carry into it. Group counts during a
 search come from the search, and are absent without an exact total. The phone
 keeps its group chips while searching, for the same narrowing.
 
+### Why group counts keep their owner lookup between answers
+
+Every search answer brings a new count map. `archive/bucketCounts.ts` builds
+the folder-to-project lookup from all sessions, projects and worktrees once,
+on the first match it has to place, and keeps it while those stay the same.
+An empty answer is zero in every group without that scan; an answer without an
+exact total is unknown, not zero.
+
 ### Why the group column narrows a search and not a filter in the field
 
 The column is already on screen and already means "this group". A second
@@ -1121,7 +1136,24 @@ ask for the two versions apart from their patches: `useGitComparison.fetchVersio
 reads them from `GET /api/git/range-file-versions` or from the change request
 route with `binary=true`. A provider that ignores the flag, as an extension
 provider may, answers text that is no data URL, and the diff keeps the binary
-placeholder.
+placeholder. A changed image in a branch, commit or pull request comparison takes
+the same route: its patch only says the files differ, so `useDiffViewComparisons`
+asks `fetchVersions` for it and shows both versions, as the working tree does
+through `getFileDiff`. An image keeps its patch when the read fails or a side is
+missing that its status (`A`, `D`) does not explain; an office document without a
+`data:` URL keeps the placeholder. The routes that label
+stored bytes `application/octet-stream` get the image's media type back in the
+app, which an SVG needs to draw.
+
+### Why a pull request's images are matched by blob id and not by head SHA
+
+The patch and the versions are two reads, and the pull request can move between
+them. Not every provider names the head its patch was cut from, but a Git patch
+names both blobs on its `index` line, and `/api/walkthrough/pr-file` answers the
+blob ids of the bytes it read. `fetchVersions` refuses an image whose ids differ,
+and the diff keeps the patch. GitLab's rebuilt patch has no `index` line, so its
+images stay on the patch. An SVG left on its text patch refuses to expand collapsed
+context in a pull request: the full text is a later read nothing ties to that patch.
 
 ## What a surface does while its zone animates
 
