@@ -1,5 +1,5 @@
 """Build the pinned CitrusMail source for the host. No upstream binaries."""
-import os, shutil, subprocess, sys
+import base64, gzip, os, shutil, subprocess, sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -35,9 +35,11 @@ patch('app/app.config.ts',"credit: 'Faivelo',","credit: 'CitrusMail · MIT',")
 patch('app/app.config.ts',"creditUrl: 'https://faivelo.com',","creditUrl: 'https://github.com/citrusmail/citrusmail',")
 patch('app/app.config.ts',"loginImage: '',","loginImage: 'none',")
 patch('app/pages/login.vue','class="flex flex-col px-6 sm:px-12 py-8 in-[.desktop]:pt-14"','class="flex flex-col px-6 sm:px-12 py-8 max-w-lg mx-auto w-full"')
-patch('app/app.config.ts',"logo: '',","logo: '/vivi-mail.svg',")
-patch('app/app.config.ts',"favicon: '',","favicon: '/vivi-mail.svg',")
-(root/'public/vivi-mail.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7762d9"/><path d="M5 9h22v15H5zM5 9l11 9L27 9" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg>')
+# A VOS iframe shares the site root with unrelated applications.
+mark = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7762d9"/><path d="M5 9h22v15H5zM5 9l11 9L27 9" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg>'
+icon = 'data:image/svg+xml;base64,' + base64.b64encode(mark).decode('ascii')
+for field in ('logo', 'favicon'):
+    patch('app/app.config.ts', f"{field}: '',", f"{field}: '{icon}',")
 patch('server/utils/account.ts','import { createError, isNuxtError','import { getRequestHeader, createError, isNuxtError')
 patch('server/utils/account.ts','  const account = session.secure?.account', '''  const selected = getRequestHeader(event,'x-vivi-sender')
   const account = selected
@@ -70,6 +72,9 @@ run('install','--frozen-lockfile','--ignore-scripts')
 run('build')
 if stage.exists(): shutil.rmtree(stage)
 shutil.copytree(root/'.output',stage)
+for asset in (stage/'public/_nuxt').glob('*'):
+    if asset.suffix in ('.js', '.css') and asset.stat().st_size >= 1024:
+        asset.with_name(asset.name + '.gz').write_bytes(gzip.compress(asset.read_bytes(), compresslevel=6, mtime=0))
 shutil.copy(root/'LICENSE',stage/'LICENSE')
 for name in ['service.mjs','agent.mjs','archive.mjs']:
     shutil.copy(here/name,stage/name)

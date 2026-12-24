@@ -346,3 +346,5 @@ Choose models per engine under Settings → MiniSkydive / Freefall and start. Gr
 
 - On Mac, MiniSkydive opens drawing tools from the pen and provides task history, replay and settings through More. Freefall opens its command and sharing panel from Controls. Hold the configured talk shortcut for speech. Review the target app and control mode before granting live access.
 - On Windows, open the pen for annotations or Preview for the screen and activity. MiniSkydive device settings include virtual cursor and image quality. Freefall supports Live control, Dry run, Guide and Background. For Background, enter the name of a running app such as notepad and confirm the sharing scope. Desktop only. The public API is unchanged.
+
+VOS Mail embeds the login icon and caches fingerprinted scripts and styles in the browser. This cache excludes accounts, messages and attachments. API and sign-in behavior are unchanged.

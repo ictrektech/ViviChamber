@@ -1,6 +1,6 @@
 // VOS gateway. Only authenticated UI sessions may answer an Agent prompt.
 import { fork } from 'node:child_process';
-import { mkdir, chown } from 'node:fs/promises';
+import { mkdir, chown, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -56,6 +56,28 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
   return async function mail(req,res,path,agentRecord) {
     const record = agentRecord || sessionFor(req)?.record;
     if (!record) return json(res,401,{error:'vos_session_required'});
+    // Only the flat, fingerprinted build output is independent of the tenant.
+    const asset = !agentRecord && req.method === 'GET' &&
+      /^_vos\/mail\/_nuxt\/((?:[\w.-]+\.)?[\w-]{8,}\.(js|css))$/.exec(path);
+    if (asset) {
+      const file = join(root, 'public', '_nuxt', asset[1]);
+      const gzip = (req.headers['accept-encoding'] || '').split(',').some(value =>
+        /^gzip$/i.test(value.trim()));
+      const read = async file => {
+        try { return await readFile(file); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+      };
+      const compressed = gzip && await read(file + '.gz');
+      const bytes = compressed || await read(file);
+      if (!bytes) return json(res,404,{error:'not_found'});
+      res.writeHead(200, {
+        'content-type': asset[2] === 'js' ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff', 'vary': 'Accept-Encoding',
+        ...(compressed ? {'content-encoding':'gzip'} : {}),
+      });
+      return res.end(bytes);
+    }
     if (!agentRecord && req.method==='GET' && path==='_vos/mail/status') {
       const call = await processes.get(record.uid);
       if (!call) return json(res,200,{phase:null});

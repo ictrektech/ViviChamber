@@ -169,3 +169,5 @@ GET _vos/help?lang=zh-CN 或 ?lang=en 在应用内打开本文档。
 内部操作使用当前用户的 VOS 登录会话。GET /app/com.ictrek.openchamber/_vos/mail/status 返回 phase。POST /app/com.ictrek.openchamber/_vos/mail/vivi-review 接收同源 JSON，最大 32 KiB，字段为 name 与 args。calendar:accounts 返回邮箱地址列表，calendar:targets 传 [邮箱地址] 返回日历列表。calendar:import 传 [邮箱地址,{calendarId,id,title,start,end},timezone]，使用固定任务编号、本地日期时间及 IANA 时区，返回已写入的日程。聊天中使用 openmail 技能，内部授权接口接收 action 和可选的 args，最大 23 MiB。help 列出操作。发送前必须在邮箱中选择账户并确认，审批 180 秒后过期。400 检查参数，401 重新登录，403 检查来源，413 缩小请求。发送状态不明时先检查已发送邮件。
 
 POST /openmail · application/json · {"action":"calendars:list","args":[{"accountId":"me@example.com"}]} · books:list · contacts:list/search/create/update/delete · events:list/create/update/delete
+
+VOS 邮箱内置登录图标。浏览器可复用带内容指纹的脚本和样式。账户、邮件及附件不使用这种缓存。接口与登录方式不变。
