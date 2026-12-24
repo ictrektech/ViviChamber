@@ -923,7 +923,7 @@ HybRAG，输入问题并确认读取和检索。应用均可查状态，可读�
 
 Run `ictrek.app/scripts/update_version.sh` to release. Only a release tag on main
 can access the `macos-release` GitHub environment. A dedicated macOS job imports
-the Vivibit Inc. Developer ID into a temporary keychain, signs both architectures,
+the Vivibit Inc. Developer ID into a temporary keychain, signs the Apple silicon build,
 checks Apple notarization and signs the update manifest with an independent key.
 The publishing job verifies the signed downloads before publishing the paired
 desktop and VOS release. Windows installers are unsigned. No local Mac is needed.

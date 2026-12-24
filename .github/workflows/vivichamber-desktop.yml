@@ -76,7 +76,6 @@ jobs:
           - runner: ${{ github.event_name == 'workflow_dispatch' && 'macos-26' || 'macos-15' }}
             platform: mac
             arch: arm64
-          - { runner: macos-15-intel, platform: mac, arch: x64 }
           - { runner: windows-2022, platform: win, arch: x64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -161,7 +160,7 @@ jobs:
         run: |
           set -eu
           arch="${{ matrix.arch }}"
-          if [[ "$arch" == x64 ]]; then arch=x86_64; fi
+          test "$arch" = arm64
           cd scripts/miniskydive/runtime
           for file in MiniSkydive/MiniSkydive MiniSkydive.app/Contents/MacOS/MiniSkydive Freefall.app/Contents/MacOS/Freefall; do
             lipo "$file" -verify_arch "$arch"
@@ -177,29 +176,7 @@ jobs:
           bun run build:web-assets
           bun run prepare:opencode-server
           bun run verify:opencode-server
-          if [[ "${VIVI_CROSS_MAC:-}" == 1 ]]; then
-            # The native preparation script runs rg --version. Verify the locked ARM binary with lipo on Intel.
-            node --input-type=module <<'JS'
-            import {createRequire} from 'node:module';
-            import fs from 'node:fs';
-            import path from 'node:path';
-            import archive from './scripts/locked-npm-archive.cjs';
-            const require = createRequire(import.meta.url);
-            const entry = createRequire(require.resolve('@openchamber/web/package.json')).resolve('@vscode/ripgrep');
-            const {version} = JSON.parse(fs.readFileSync(path.join(path.dirname(entry),'..','package.json'),'utf8'));
-            const dir = path.join(process.env.RUNNER_TEMP,'arm-ripgrep');
-            fs.mkdirSync(dir,{recursive:true});
-            const archivePath = path.join(dir,'rg.tgz');
-            await archive.fetchLockedArchive({name:'@vscode/ripgrep-darwin-arm64',version,archivePath});
-            archive.extractArchive(archivePath,path.join(dir,'extract'));
-            fs.mkdirSync('resources/ripgrep',{recursive:true});
-            fs.copyFileSync(path.join(dir,'extract/package/bin/rg'),'resources/ripgrep/rg');
-            fs.chmodSync('resources/ripgrep/rg',0o755);
-          JS
-            lipo resources/ripgrep/rg -verify_arch arm64
-          else
-            bun run prepare:ripgrep
-          fi
+          bun run prepare:ripgrep
           bun run build:notifier
           bun run bundle:main
           bun run rebuild:native
@@ -215,12 +192,7 @@ jobs:
             --mac "--$TARGET_ARCH" --dir --publish=never -c.mac.notarize=false
           bundle="$(find dist -name ViviChamber.app -type d -print -quit)"
           test -d "$bundle"
-          if [[ "${VIVI_CROSS_MAC:-}" == 1 ]]; then
-            for file in "$bundle/Contents/MacOS/ViviChamber" "$bundle/Contents/Resources/ripgrep/rg" \
-              "$bundle/Contents/Helpers/OpenChamber Notifications.app/Contents/MacOS/OpenChamber Notifications"; do
-              lipo "$file" -verify_arch arm64
-            done
-          fi
+          lipo "$bundle/Contents/MacOS/ViviChamber" -verify_arch arm64
           ditto -c -k --sequesterRsrc --keepParent "$bundle" "dist/ViviChamber-$VIVICHAMBER_VERSION-mac-$TARGET_ARCH-unsigned.zip"
       - name: Package Windows
         if: runner.os == 'Windows'

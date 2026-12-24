@@ -2,7 +2,6 @@
 """Sign the exact ViviChamber macOS apps compiled by GitHub Actions."""
 
 import base64
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 import json
@@ -244,14 +243,10 @@ def release():
         key.touch(mode=0o600)
         key.write_bytes(base64.b64decode(apple["privateKeyBase64"], validate=True))
         notary = ["--key", str(key), "--key-id", apple["keyId"], "--issuer", apple["issuerId"]]
-        with signing_identity(developer_id, tmp) as (identity, keychain), ThreadPoolExecutor(max_workers=2) as pool:
-            jobs = [
-                pool.submit(sign_mac, input_dir / f"desktop-mac-{arch}" /
-                            f"ViviChamber-{version}-mac-{arch}-unsigned.zip",
-                            version, arch, dest, keychain, identity, notary, entitlements)
-                for arch in ("arm64", "x64")
-            ]
-            artifacts = [artifact for job in jobs for artifact in job.result()]
+        with signing_identity(developer_id, tmp) as (identity, keychain):
+            artifacts = list(sign_mac(
+                input_dir / "desktop-mac-arm64" / f"ViviChamber-{version}-mac-arm64-unsigned.zip",
+                version, "arm64", dest, keychain, identity, notary, entitlements))
         for name in (f"ViviChamber-{version}-win-x64.exe", "signing-win-x64.txt"):
             artifacts.append(Path(shutil.copy2(input_dir / "desktop-win-x64" / name, dest)))
         files = {}

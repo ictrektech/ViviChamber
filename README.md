@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/openchamber-logo-dark.svg"><img src="docs/references/badges/openchamber-logo-light.svg" width="32" height="32" align="absmiddle" /></picture> OpenChamber
 
-[ViviChamber desktop and OpenChamber for VOS](https://github.com/ictrektech/ViviChamber/releases/latest) ship together. If you installed from the old repository, install once manually, then check for updates in Settings → About. [Upstream sync](UPSTREAM.md)
+[ViviChamber desktop and OpenChamber for VOS](https://github.com/ictrektech/ViviChamber/releases/latest) ship together. New desktop installers target Apple silicon Macs and Windows x64. If you installed from the old repository, install once manually, then check for updates in Settings → About. [Upstream sync](UPSTREAM.md)
 
 English | [简体中文](README.zh-CN.md)
 
