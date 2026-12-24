@@ -43,3 +43,7 @@ The job verifies the GitHub digest and manifest ID `com.ictrek.openchamber`, pub
 Open Mail in the left sidebar. The web client and chat skill use the signed-in VOS account. The service stores mail separately from the agent home in /data/openmail. Back up the complete protected directory, including the account key. See the in-app guide for the internal routes. The image excludes the two desktop control engines.
 
 Build with the reviewed VAI modules/OpenMail checkout matching scripts/openmail/revision. On standalone build hosts set OPENMAIL_SOURCE to that synchronized checkout before running build_image.sh. Build both service architectures after changing the mail UI or service. Run ictrek.app/scripts/check-openmail.mjs mounted beside vos/openmail.mjs in the image, from the distribution root with an empty, temporary /data mount.
+
+## Immediate VOS publication
+
+The release workflow submits the release digest to the central publisher and waits for the stable download to match the packaged bytes. Check the appstore job for the delivery link. If it fails, retry the failed job for the same release. Developers need no local dispatch credentials or central repository access.
