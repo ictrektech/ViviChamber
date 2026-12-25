@@ -37,9 +37,10 @@ test("only the active WeChat report may deliver manifest-listed files", async ()
     await symlink(other, join(out, "alias.zip"));
     await writeFile(join(out, "unlisted.zip"), "test");
     await writeFile(join(report, "manifest.json"), JSON.stringify({
-      status: "filled", exports: [{ path: "out/sample file.xlsx", zip_path: "out/alias.zip" }],
+      status: "filled", exports: [{ zip_path: "out/previous.zip" }, { path: "out/sample file.xlsx", zip_path: "out/alias.zip" }],
     }));
-    const result = `[表格](<${out}/sample file.xlsx>) [链接](${out}/alias.zip) [其他](${other}) [未知](${out}/unlisted.zip)`;
+    await writeFile(join(out, "previous.zip"), "old");
+    const result = `[旧单](${out}/previous.zip) [表格](<${out}/sample file.xlsx>) [链接](${out}/alias.zip) [其他](${other}) [未知](${out}/unlisted.zip)`;
     assert.deepEqual(await reimbursementExports(directory, result), {
       approved: [{ name: "sample file.xlsx", data: Buffer.from("test") }],
       oversized: false,

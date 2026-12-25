@@ -71,6 +71,15 @@ python3 /usr/local/lib/openchamber/vos-skills/reimbursement/scripts/reimbursemen
    subjects, and anything still missing or unrecognized. Save corrections with
    `update --app <id> --header department=<value>` or
    `update --app <id> --row <number> --field subject=<value>`.
+   On “撤回第 2 张” or “withdraw invoice 2”, use show to check the current
+   report and one-based invoice order. Ask if the invoice or report is
+   ambiguous. Run `remove --app <id> --row 2` once, repeating --row in the
+   same call for multiple invoices. Never replay a withdrawal on a retry.
+   Supporting attachments keep their own positions outside invoice numbering.
+   Show the renumbered list and revised total. If empty, wait for receipts.
+   Otherwise preview again and obtain fresh confirmation before export.
+   Explain that historical files and sent email remain unchanged. Discard any
+   stale mail draft with user confirmation and prepare a fresh one.
    Consult the bundled `assets/policy.json` for supported expense types and
    recommended subjects. Pick the report category from the actual purpose.
    For travel, local transport, overtime and external hospitality, collect the

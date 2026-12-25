@@ -272,6 +272,41 @@ class WorkflowTests(unittest.TestCase):
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["pending"], [])
 
+    def test_withdraw_receipts(self):
+        run = reimbursement.main
+        self.assertEqual(run(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]), 0)
+        app = self.app_id()
+        directory = self.root / app
+        for n in range(4):
+            source = self.root / f"{n}.png"
+            source.write_bytes(bytes([n]))
+            fields = json.loads(self.fields.read_text())
+            fields["invoice_number"] = str(10**19 + n)
+            options = ["--kind", "attachment"] if n == 1 else ["--fields", json.dumps(fields)]
+            self.assertEqual(run(["add", str(source), "--app", app, *options]), 0)
+        for n in range(1, 4):
+            self.assertEqual(run(["update", "--app", app, "--row", str(n), "--field", "subject=办公费"]), 0)
+        self.assertEqual(run(["update", "--app", app, "--header", "pages=7"]), 0)
+        preview = SimpleNamespace(app=app, preview=True)
+        old = reimbursement.cmd_fill(preview)["review"]
+        remove = ["remove", "--app", app, "--row", "1"]
+        self.assertEqual(run(remove + ["--row", "4"]), 2)
+        self.assertEqual(reimbursement.cmd_fill(preview)["review"], old)
+        self.assertEqual(run(remove + ["--row", "1", "--row", "3"]), 0)
+        current = reimbursement._load(directory)
+        self.assertEqual([m["id"] for m in current["materials"]], ["m2", "m3"])
+        self.assertIsNone(current["form"]["pages"])
+        self.assertEqual(run(["fill", "--app", app, "--review", old]), 2)
+        updated = reimbursement.cmd_fill(preview)
+        self.assertEqual(str(updated["receipt"]["totals"]["amount"]), "108.93")
+        self.assertEqual(run(["fill", "--app", app, "--review", updated["review"], "--package"]), 0)
+        with zipfile.ZipFile(next((directory / "out").glob("*.zip"))) as archive:
+            self.assertEqual(sorted(archive.read(path) for path in archive.namelist() if path.endswith(".png")), [bytes([1]), bytes([2])])
+        self.assertEqual(run(["update", "--app", app, "--remove-row", "1"]), 0)
+        self.assertEqual(run(["mail", "--app", app, "--to", "finance@example.com"]), 2)
+        self.assertEqual(run(["add", str(self.root / "3.png"), "--app", app, *options]), 0)
+        self.assertEqual(reimbursement._load(directory)["materials"][-1]["id"], "m5")
+
     def test_cloud_flow_fill_and_dedup(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--department", "软件开发部", "--category", "管理"]), 0)
         app = self.app_id()

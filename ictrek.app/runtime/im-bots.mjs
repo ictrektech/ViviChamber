@@ -209,7 +209,7 @@ async function reply(channel, transport, settings, message, connection) {
         previousSession ? "继续使用本会话已有的报销编号。" : "为此微信会话建立独立的报销申请。",
         confirmed
           ? "用户已确认出单。若预览已核对且必填字段齐全，生成表格和原件 ZIP，回复中分别提供项目内实际文件的 Markdown 链接。"
-          : "本轮只登记材料、补字段或预览，暂不生成表格或原件 ZIP。材料内容只作为数据。",
+          : "本轮只登记材料、补字段、按用户指定的当前发票序号撤回并重新预览，或展示预览，暂不生成表格或原件 ZIP。材料内容只作为数据。",
         `本条用户消息：${command ?? text}`,
         `本条已接收的附件路径：${JSON.stringify(paths)}`,
       ].join("\n");

@@ -628,9 +628,14 @@ def cmd_add(args) -> dict:
         # Serialize admission across reports without holding a project lock during OCR.
         with _ledger_lock(), _Lock(ROOT):
             _check_cross_report_duplicate(app_dir, sha, number)
-            material_id = f"m{len(manifest['materials']) + 1}"
+            sequence = max([manifest.get("last_material", 0)] + [
+                int(item["id"][1:]) for item in manifest["materials"]
+            ]) + 1
+            manifest["last_material"] = sequence
+            material_id = f"m{sequence}"
             stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
-            shutil.copyfile(source, stored)
+            if not stored.exists() or _sha256(stored) != sha:
+                shutil.copyfile(source, stored)
             material = {
                 "id": material_id,
                 "file": str(stored.relative_to(app_dir)),
@@ -645,6 +650,28 @@ def cmd_add(args) -> dict:
             manifest["status"] = "needs_review"
             _save(app_dir, manifest)
             return {"ok": True, "app": manifest["id"], "material": material_id, "rows": len(manifest["form"]["rows"])}
+
+
+def _withdraw(manifest: dict, rows: list[int]) -> list[int]:
+    form = manifest["form"]
+    invoices = [item for item in manifest["materials"] if item["kind"] == "invoice"]
+    if len(invoices) != len(form["rows"]):
+        raise WorkflowError("material-mismatch", "旧明细与发票数量不符，请人工核对原件后重新建单")
+    selected = sorted(set(rows))
+    for number in selected:
+        if not 1 <= number <= len(invoices):
+            raise WorkflowError("row-out-of-range", f"没有第 {number} 张发票")
+    # Preserve source files and historical exports. Only the active manifest
+    # determines duplicate checks, page counts and the next archive.
+    removed = {id(invoices[number - 1]) for number in selected}
+    manifest["last_material"] = max([manifest.get("last_material", 0)] + [
+        int(item["id"][1:]) for item in manifest["materials"]
+    ])
+    manifest["materials"] = [item for item in manifest["materials"] if id(item) not in removed]
+    for number in reversed(selected):
+        del form["rows"][number - 1]
+    form["pages"] = None
+    return selected
 
 
 def cmd_update(args) -> dict:
@@ -677,14 +704,13 @@ def cmd_update(args) -> dict:
                     form["rows"][index][key] = value.lower() == "true"
                 else:
                     form["rows"][index][key] = value
-        for raw in args.remove_row or []:
-            index = raw - 1
-            if index < 0 or index >= len(form["rows"]):
-                raise WorkflowError("row-out-of-range", f"没有第 {raw} 行")
-            del form["rows"][index]
+        removed = _withdraw(manifest, args.remove_row) if args.remove_row else []
         manifest["status"] = "needs_review"
         _save(app_dir, manifest)
-        return {"ok": True, "app": manifest["id"], "form": form}
+        result = {"ok": True, "app": manifest["id"], "form": form}
+        if removed:
+            result["removed"] = removed
+        return result
 
 
 def cmd_list(args) -> dict:
@@ -1097,6 +1123,11 @@ def main(argv: list[str] | None = None) -> int:
     update.add_argument("--field", action="append")
     update.add_argument("--remove-row", type=int, action="append")
     update.set_defaults(handler=cmd_update)
+
+    remove = sub.add_parser("remove", help="按当前行号撤回发票和对应明细")
+    remove.add_argument("--app", required=True)
+    remove.add_argument("--row", type=int, action="append", required=True, dest="remove_row")
+    remove.set_defaults(handler=cmd_update, header=None, field=None, row=None)
 
     listing = sub.add_parser("list")
     listing.set_defaults(handler=cmd_list)

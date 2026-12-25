@@ -74,7 +74,8 @@ export async function reimbursementExports(workspace, result) {
       if (await realpath(manifestPath) !== manifestPath) continue;
       const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
       const output = `out/${name}`;
-      if (manifest.status !== "filled" || !manifest.exports?.some(item => item.path === output || item.zip_path === output)) continue;
+      const latest = manifest.exports?.at(-1);
+      if (manifest.status !== "filled" || (latest?.path !== output && latest?.zip_path !== output)) continue;
       const info = await stat(path);
       if (!info.isFile() || !info.size) continue;
       seen.add(path);

@@ -2,7 +2,7 @@
 
 The VOS Docker target builds OpenChamber from this checkout and bundles the OpenCode v2 server pinned in the lockfile. The app uses a VOS session and an isolated workspace in VOS app storage for each account.
 
-Use the official upstream version followed by `-vos.NN` for every VOS release. Start at `01` when the upstream version changes and increment the two-digit revision for subsequent packages. The app store, release tag, About screen and `GET /api/system/info` field `openchamberVersion` identify the installed package, even when it reuses an image. Standalone releases retain the upstream version.
+Use the official upstream version followed by `-vos.NN` for every VOS release. Start at `10` to avoid leading zeros in numeric SemVer identifiers when the upstream version changes and increment the two-digit revision for subsequent packages. The app store, release tag, About screen and `GET /api/system/info` field `openchamberVersion` identify the installed package, even when it reuses an image. Standalone releases retain the upstream version.
 
 Before building, run `ictrek.app/scripts/update_version.sh --image-version` on the committed tree with the previous release trigger tag available. Compare it with `--dry-run`. If the versions differ, reuse the returned published image version for both architectures and check its Feishu entries and registry manifests. Skip image builds for desktop shell or GitHub title changes alone. The version script records the image version in `ictrek.app/IMAGE_VERSION`, including across consecutive reuse releases. A change to the shared UI, gateway, dependencies or bundled guide requires new images.
 

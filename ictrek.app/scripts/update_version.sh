@@ -9,12 +9,13 @@ fi
 current="$(cat ictrek.app/VERSION 2>/dev/null || true)"
 upstream="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
 [[ "$upstream" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-next=1
+next=10
 if [[ "$current" == "$upstream"-vos.* ]]; then
   counter="${current##*.}"
   [[ "$counter" =~ ^(0[1-9]|[1-9][0-9])$ ]]
   next=$((10#$counter + 1))
 fi
+if (( next < 10 )); then next=10; fi
 if (( next > 99 )); then
   echo "VOS counter exhausted for upstream $upstream" >&2
   exit 1

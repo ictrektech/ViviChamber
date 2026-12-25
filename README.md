@@ -224,6 +224,8 @@ Type `@` in the chat composer. Select **HybRAG knowledge base** to search with d
 
 ### Expense reimbursement on VOS
 
+In the current expense chat, say “Withdraw invoice 2” or “Withdraw invoices 1 and 3”. Count invoices in their current order, skipping supporting documents. Check the revised list, total and page count before confirming export again. Withdrawal excludes the rows and receipts from the next package. Originals and prior exports remain. Recreate any existing email draft. Sent mail cannot be recalled. The local skill command is `reimbursement.py remove --app ID --row 1 --row 3`. One-based rows are deduplicated. An invalid index rejects the batch. Success returns ok, app, removed and form. Never replay the command. HTTP endpoints are unchanged.
+
 Select **Reimbursement** from the workspace composer’s `@` menu, or send `/报销` in a linked WeChat bot’s private chat. Upload invoices and supporting documents, review the detected fields, then confirm export to generate the company workbook and original-material ZIP. See the [VOS user and API guide](ictrek.app/src/README.en.md#expense-reimbursement) for the complete procedure.
 
 In the VOS workspace, open the menu on a waiting steering message to edit it, delete it, or move it to the queue for delivery after the current reply. The in-app guides describe the account-scoped queue.
