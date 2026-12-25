@@ -175,3 +175,5 @@ These internal operations require the signed-in user's VOS session. GET /app/com
 POST /openmail · application/json · {"action":"calendars:list","args":[{"accountId":"me@example.com"}]} · books:list · contacts:list/search/create/update/delete · events:list/create/update/delete
 
 VOS Mail embeds the login icon and caches fingerprinted scripts and styles in the browser. This cache excludes accounts, messages and attachments. API and sign-in behavior are unchanged.
+
+If OpenChamber or VAI Space cannot start a session after a VOS app restart, wait five minutes from lock creation and retry once. OpenChamber checks for an abandoned lock when its own process ID was reused. It leaves open locks in place. If the problem persists, use Settings → VOS → Diagnostics and Repair. Do not delete workspace files. API requests and permissions are unchanged.

@@ -45,7 +45,21 @@ const RELEASED_RECORD = '{"released":true}\n';
 
 const isReleased = (value: unknown): value is { released: true } => value !== null && typeof value === 'object' && 'released' in value && value.released === true;
 
-const isAbandoned = (content: string, mtimeMs: number, now = Date.now()) => {
+// VOS gives successive tenant jails the same hostname and often the same web PID.
+// A real holder keeps its original descriptor open until release. Never take over
+// if the process still has that inode open or descriptor inspection fails.
+const hasOtherDescriptor = (stats: BigIntStats, reader: number) => {
+  for (const fd of fsSync.readdirSync('/proc/self/fd')) {
+    if (Number(fd) === reader) continue;
+    const open = fsSync.statSync('/proc/self/fd/' + fd, { bigint: true, throwIfNoEntry: false });
+    if (open && sameFile(open, stats)) return true;
+  }
+  return false;
+};
+
+const isAbandoned = (content: string, stats: BigIntStats, reader: number) => {
+  const now = Date.now();
+  const mtimeMs = Number(stats.mtimeMs);
   let owner: unknown;
   try {
     owner = JSON.parse(String(content));
@@ -53,7 +67,13 @@ const isAbandoned = (content: string, mtimeMs: number, now = Date.now()) => {
     return now - mtimeMs > STALE_LOCK_MS;
   }
   if (isReleased(owner)) return true;
-  if (isLocalLockOwner(owner)) return !processAlive(owner.pid);
+  if (isLocalLockOwner(owner)) {
+    if (!processAlive(owner.pid)) return true;
+    if (owner.pid !== process.pid || !process.env.VH_TENANT_IP || process.platform !== 'linux') return false;
+    const cutoff = now - Math.max(process.uptime() * 1000, STALE_LOCK_MS);
+    return 'at' in owner && isSourceControlInteger(owner.at) && owner.at > 0 && owner.at < cutoff
+      && mtimeMs < cutoff && !hasOtherDescriptor(stats, reader);
+  }
   return now - mtimeMs > STALE_LOCK_MS;
 };
 
@@ -199,7 +219,7 @@ async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string) {
     const stats = await handle.stat({ bigint: true });
     if (!stats.isFile()) return false;
     const content = await handle.readFile('utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!isAbandoned(content, stats, handle.fd)) return false;
     const current = await fsImpl.lstat(lockPath, { bigint: true });
     if (!sameFile(current, stats)) return false;
     await fsImpl.unlink(lockPath);
@@ -218,7 +238,7 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
     const stats = fsImpl.fstatSync(handle, { bigint: true });
     if (!stats.isFile()) return false;
     const content = fsImpl.readFileSync(handle, 'utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!isAbandoned(content, stats, handle)) return false;
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
     if (!sameFile(current, stats)) return false;
     fsImpl.unlinkSync(lockPath);

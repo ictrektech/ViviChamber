@@ -350,3 +350,5 @@ Choose models per engine under Settings → MiniSkydive / Freefall and start. Gr
 - On Windows, open the pen for annotations or Preview for the screen and activity. MiniSkydive device settings include virtual cursor and image quality. Freefall supports Live control, Dry run, Guide and Background. For Background, enter the name of a running app such as notepad and confirm the sharing scope. Desktop only. The public API is unchanged.
 
 VOS Mail embeds the login icon and caches fingerprinted scripts and styles in the browser. This cache excludes accounts, messages and attachments. API and sign-in behavior are unchanged.
+
+If OpenChamber or VAI Space cannot start a session after a VOS app restart, wait five minutes from lock creation and retry once. OpenChamber checks for an abandoned lock when its own process ID was reused. It leaves open locks in place. If the problem persists, use Settings → VOS → Diagnostics and Repair. Do not delete workspace files. API requests and permissions are unchanged.

@@ -173,3 +173,5 @@ GET _vos/help?lang=zh-CN 或 ?lang=en 在应用内打开本文档。
 POST /openmail · application/json · {"action":"calendars:list","args":[{"accountId":"me@example.com"}]} · books:list · contacts:list/search/create/update/delete · events:list/create/update/delete
 
 VOS 邮箱内置登录图标。浏览器可复用带内容指纹的脚本和样式。账户、邮件及附件不使用这种缓存。接口与登录方式不变。
+
+VOS 应用重启后，如果 OpenChamber 或 VAI 空间无法新建会话，请等锁创建满五分钟后重试一次。OpenChamber 会检查当前进程号是否复用了旧锁的进程号，保留仍被占用的锁。如仍失败，请打开「设置 → VOS → 诊断与修复」，无需删除工作区文件。接口和授权范围不变。

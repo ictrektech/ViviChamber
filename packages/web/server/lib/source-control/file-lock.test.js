@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { withSourceControlFileLock } from './file-lock.js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { withSourceControlFileLock, withSourceControlFileLockSync } from './file-lock.js';
 import { storageProcess } from './storage-process.test-support.js';
 
 const directories = [];
@@ -152,4 +152,48 @@ it('cleans its own partial initialization failure and reports acquisition I/O fa
   await expect(withSourceControlFileLock(lockPath, () => 1, { fsImpl: { ...fs, open: async () => { throw new Error('unavailable'); } } }))
     .rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_FAILED', status: 500 });
   await expect(withSourceControlFileLock(lockPath, () => 1)).resolves.toBe(1);
+});
+
+it.runIf(process.platform === 'linux')('recovers a previous VOS jail PID only when the old inode is no longer held', async () => {
+  vi.stubEnv('VH_TENANT_IP', '127.0.0.1');
+  try {
+    const lockPath = await setup();
+    const old = JSON.stringify({ pid: process.pid, host: os.hostname(), at: 1 });
+    for (const acquire of [withSourceControlFileLock, withSourceControlFileLockSync]) {
+      const attempt = async () => acquire(lockPath, () => 'ready', { waitMs: 0 });
+      const holder = await fs.open(lockPath, 'wx', 0o600);
+      try {
+        await holder.writeFile(old);
+        await holder.utimes(new Date(1), new Date(1));
+        await expect(attempt()).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+      } finally {
+        await holder.close();
+      }
+      await expect(attempt()).resolves.toBe('ready');
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it.runIf(process.platform === 'linux')('waits for a lock from just before a VOS restart to expire', async () => {
+  const lockPath = await setup();
+  const now = Date.now();
+  const at = now - 310_000;
+  await fs.writeFile(lockPath, JSON.stringify({ pid: process.pid, host: os.hostname(), at }));
+  await fs.utimes(lockPath, new Date(at), new Date(at));
+  vi.stubEnv('VH_TENANT_IP', '127.0.0.1');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 240_000);
+  const uptime = vi.spyOn(process, 'uptime').mockReturnValue(60);
+  try {
+    const attempt = () => withSourceControlFileLock(lockPath, () => 'ready', { waitMs: 0 });
+    await expect(attempt()).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+    clock.mockReturnValue(now);
+    uptime.mockReturnValue(300);
+    await expect(attempt()).resolves.toBe('ready');
+  } finally {
+    uptime.mockRestore();
+    clock.mockRestore();
+    vi.unstubAllEnvs();
+  }
 });
