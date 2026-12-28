@@ -3,7 +3,7 @@
 - 开发与发布仓库为 [ictrektech/ViviChamber](https://github.com/ictrektech/ViviChamber)，默认分支为 `main`。VAI 子模块为 `apps/ViviChamber`。
 - 上游为 [openchamber/openchamber](https://github.com/openchamber/openchamber)，Git 地址为 `https://github.com/openchamber/openchamber.git`。保留上游 MIT 许可证和提交历史。
 - 原适配仓库 [ictrektech/openchamber](https://github.com/ictrektech/openchamber) 仅供查阅历史。最后一个正式版为 `v2.10.2-vos.03`。
-- 已合并上游 main 至 8487c85f3d68be7debfdc9dd10b2f19472a88133，包含稳定版 v2.11.2。
+- 已合并上游稳定版 [v2.12.1](https://github.com/openchamber/openchamber/releases/tag/v2.12.1)，提交 `39b3bfa64cb8a92a48186c26ebb1e2e6e6b72bd7`。
 
 每周检查上游最新稳定版。确认工作区干净、当前分支为 main 后，在本地子模块中执行以下命令。仅取目标标签，避免引入同名发布标签。
 

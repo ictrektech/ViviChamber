@@ -35,7 +35,7 @@ const MODE_ICON = {
 } satisfies Record<PermissionMode, { icon: IconName; color: string | undefined }>;
 
 export const PermissionAutoAcceptButton = React.memo(function PermissionAutoAcceptButton(props: PermissionAutoAcceptButtonProps) {
-    const operations = useRuntimeAPIs().permissions?.conversationOperations;
+    const operations = useRuntimeAPIs().conversationOperations;
     const activeSessionId = useSessionUIStore((state) => state.currentSessionId);
     if (props.sessionId && props.sessionId === activeSessionId && operations) {
         return <ConversationPermissionMenu key={props.sessionId} {...props}
@@ -72,8 +72,7 @@ function PermissionModeButton(props: PermissionAutoAcceptButtonProps) {
             onClick={handlePermissionModeCycle}
             className={cn(
                 footerIconButtonClass,
-                'rounded-md hover:bg-transparent',
-                (!isInteractive || Boolean(modesLock)) && 'opacity-30',
+                (!isInteractive || Boolean(modesLock)) && 'opacity-50',
             )}
             onMouseDown={(event) => {
                 event.preventDefault();

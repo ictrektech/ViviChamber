@@ -30,7 +30,17 @@ const accountApiUrl = resolveAccountApiUrl(process.env);
 const accountRelayUrl = accountApiUrl && resolveAccountRelayUrl(accountApiUrl, process.env);
 
 const reactCompiler = {};
-const reactCompilerPlugin = () => babel({ presets: [reactCompilerPreset(reactCompiler)] });
+const GB = 2 ** 30;
+const buildWorkers = () => Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2), Math.floor(os.totalmem() / (8 * GB))));
+const babelWorkers = (command: 'build' | 'serve') => Number(process.env.OPENCHAMBER_BABEL_WORKERS) || (command === 'build' ? buildWorkers() : 0);
+const reactCompilerPlugin = (command: 'build' | 'serve') => cacheReactBabel(
+  babel({ presets: [reactCompilerPreset(reactCompiler)], parallel: babelWorkers(command) || undefined }),
+  {
+    directory: process.env.OPENCHAMBER_BABEL_CACHE_DIR || path.join(os.homedir(), '.cache', 'openchamber', 'react-babel'),
+    root: realpathSync(path.resolve(__dirname, '../..')),
+    setup: reactCompiler,
+  },
+);
 const browserTarget = ['chrome107', 'edge107', 'firefox104', 'safari16'];
 
 const aliases = [
@@ -61,17 +71,13 @@ const themeJsonHmrPlugin = () => ({
   },
 });
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: vosBase ?? '/',
   root: path.resolve(__dirname, '.'),
   cacheDir: process.env.OPENCHAMBER_VITE_CACHE_DIR || undefined,
   plugins: [
     react(),
-    cacheReactBabel(reactCompilerPlugin(), {
-      directory: path.join(os.homedir(), '.cache', 'openchamber', 'react-babel'),
-      root: realpathSync(path.resolve(__dirname, '../..')),
-      setup: reactCompiler,
-    }),
+    reactCompilerPlugin(command),
     {
       name: 'inject-react-scan-script',
       transformIndexHtml() {
@@ -104,7 +110,7 @@ export default defineConfig({
     shareDocumentPlugin({
       uiSource: path.resolve(__dirname, '../ui/src'),
       aliases,
-      react: () => [react(), reactCompilerPlugin()],
+      react: () => [react(), reactCompilerPlugin(command)],
       target: browserTarget,
     }),
     VitePWA({
@@ -213,4 +219,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

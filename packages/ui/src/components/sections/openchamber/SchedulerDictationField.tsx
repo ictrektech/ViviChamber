@@ -2,7 +2,7 @@ import { SettingsStackedField, SETTINGS_SELECT_ROW_TRIGGER_CLASS } from '@/compo
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { useSchedulerDictationSettings } from '@/hooks/useSchedulerDictationSettings';
 import { useI18n } from '@/lib/i18n';
-import { VOICE_TEXT_INPUT_CLASS } from './CompatibleVoiceField';
+import { Input } from '@/components/ui/input';
 
 export function DictationLanguageField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
     const { t } = useI18n();
@@ -11,8 +11,8 @@ export function DictationLanguageField({ value, onChange }: { value: string; onC
         info={t('settings.voice.page.field.sttLanguageHint')}
         controlClassName="max-w-[8rem]"
     >
-        <input type="text" value={value} onChange={(event) => onChange(event.target.value)}
-            placeholder="auto" className={VOICE_TEXT_INPUT_CLASS} />
+        <Input type="text" value={value} onChange={(event) => onChange(event.target.value)}
+            placeholder="auto" />
     </SettingsStackedField>;
 }
 

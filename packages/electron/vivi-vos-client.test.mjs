@@ -137,8 +137,16 @@ test('auto binds tool results to each host and OpenCode session even with shared
     },
   });
   t.after(bridge.close);
+  const providers = await (await fetch(bridge.origin + '/v1/chat/providers', {
+    headers: { authorization: 'Bearer ' + bridge.key },
+  })).json();
+  assert.equal(Object.keys(providers).length, 2);
   async function turn(host, session, role = 'user') {
-    const response = await fetch(bridge.origin + '/hosts/' + host.id + '/chat/v1/chat/completions', {
+    const provider = providers['vivi-vos-' + host.id + '-chat'];
+    assert.equal(provider.models.auto.modelID, 'auto');
+    assert.ok(provider.name.includes(new URL(host.origin).host));
+    assert.equal(provider.settings.baseURL, bridge.origin + '/hosts/' + host.id + '/chat/v1');
+    const response = await fetch(provider.settings.baseURL + '/chat/completions', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + bridge.key, 'x-session-id': 'shared', 'x-opencode-session-id': session },
       body: JSON.stringify({ model: 'auto', messages: [{ role, content: 'test' }] }),

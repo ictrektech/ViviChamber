@@ -2,12 +2,17 @@
 
 [ViviChamber 桌面版与 OpenChamber VOS 版](https://github.com/ictrektech/ViviChamber/releases/latest) 在这里统一发布。旧仓库的桌面用户请手动下载安装一次，之后可在「设置 → 关于」检查更新。[上游同步说明](UPSTREAM.md)
 
+在桌面聊天输入框打开模型选择器，可选原有提供商、手动添加的提供商或 V-Scheduler 模型。同名模型按提供商标题中的主机、账号和地址区分。断开 VOS 主机后仍保留手动配置。此操作沿用现有 API。
+
 [English](README.md) | 简体中文
 
 [![GitHub stars](https://img.shields.io/github/stars/openchamber/openchamber?style=flat&labelColor=100F0F&color=66800B)](https://github.com/openchamber/openchamber/stargazers)
 [![GitHub release](https://img.shields.io/github/v/release/ictrektech/ViviChamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/ictrektech/ViviChamber/releases/latest)
 [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/ZYRSdnwwKA)
 [![Support the project](https://img.shields.io/badge/Support-Project-black?style=flat&labelColor=100F0F&color=EC8B49&logo=patreon&logoColor=FFFCF0)](https://www.patreon.com/openchamber)
+
+> [!IMPORTANT]
+> 🎄 我们的团队将于 12 月 25 日至 1 月 2 日放假，回来后会继续处理 issue 和 PR。感谢你的耐心等待，祝节日快乐！
 
 <a href="https://www.blacksmith.sh/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/blacksmith-dark.svg"><img src="docs/references/badges/blacksmith-light.svg" height="28" alt="CI powered by Blacksmith" /></picture></a>
 
@@ -189,7 +194,7 @@ OpenChamber 使用 [OpenCode](https://opencode.ai) 运行编程智能体。我�
 
 其余工作流由 OpenChamber 处理。你可以决定要尝试什么、让智能体保持方向、审查结果、从另一台设备连接，并发布改动。
 
-OpenChamber 是一个独立项目，与 OpenCode 团队没有隶属关系。
+OpenChamber 是由一个小团队开发的独立项目，与 OpenCode 团队没有隶属关系。
 
 ## 参与贡献
 

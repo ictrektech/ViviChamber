@@ -77,8 +77,6 @@ const isAbandoned = (content: string, stats: BigIntStats, reader: number) => {
   return now - mtimeMs > STALE_LOCK_MS;
 };
 
-const releaseError = (lockPath: string, error?: ErrorOptions['cause']) => lockError(lockPath, false, error);
-
 const sleepSync = (milliseconds: number) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 };
@@ -89,12 +87,12 @@ const ignoreFailureSync = (operation: () => void) => {
 
 const closeLock = async (lockPath: string, handle: FileHandle) => {
   try { await handle.close(); }
-  catch (error) { throw releaseError(lockPath, error); }
+  catch (error) { throw lockError(lockPath, false, error); }
 };
 
 const closeLockSync = (fsImpl: typeof fsSync, lockPath: string, handle: number) => {
   try { fsImpl.closeSync(handle); }
-  catch (error) { throw releaseError(lockPath, error); }
+  catch (error) { throw lockError(lockPath, false, error); }
 };
 
 const RELEASE_ATTEMPTS = 6;
@@ -103,7 +101,7 @@ const TRANSIENT_UNLINK_CODES = new Set<unknown>(['EPERM', 'EACCES', 'EBUSY']);
 const unlinkReleased = async (fsImpl: typeof fs, lockPath: string, owned: Pick<BigIntStats, 'dev' | 'ino'>) => {
   for (let attempt = 1; ; attempt += 1) {
     const current = await fsImpl.lstat(lockPath, { bigint: true });
-    if (owned.dev !== current.dev || owned.ino !== current.ino) throw releaseError(lockPath);
+    if (owned.dev !== current.dev || owned.ino !== current.ino) throw lockError(lockPath, false);
     try {
       await fsImpl.unlink(lockPath);
       return;
@@ -125,7 +123,7 @@ const releaseLock = async (fsImpl: typeof fs, lockPath: string, handle: FileHand
     await unlinkReleased(fsImpl, lockPath, owned);
   } catch (error) {
     await markReleased(handle).catch(() => {});
-    throw releaseError(lockPath, error);
+    throw lockError(lockPath, false, error);
   } finally {
     await closeLock(lockPath, handle);
   }
@@ -135,14 +133,14 @@ const releaseLockSync = (fsImpl: typeof fsSync, lockPath: string, handle: number
   try {
     const owned = fsImpl.fstatSync(handle, { bigint: true });
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
-    if (owned.dev !== current.dev || owned.ino !== current.ino) throw releaseError(lockPath);
+    if (owned.dev !== current.dev || owned.ino !== current.ino) throw lockError(lockPath, false);
     fsImpl.unlinkSync(lockPath);
   } catch (error) {
     ignoreFailureSync(() => {
       fsImpl.ftruncateSync(handle, 0);
       fsImpl.writeSync(handle, RELEASED_RECORD, 0, 'utf8');
     });
-    throw releaseError(lockPath, error);
+    throw lockError(lockPath, false, error);
   } finally {
     closeLockSync(fsImpl, lockPath, handle);
   }
@@ -164,8 +162,8 @@ async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: n
       try {
         const stats = await fsImpl.lstat(guard);
         if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
-          await fsImpl.unlink(guard).catch(() => {});
-          continue;
+          const cleared = await fsImpl.unlink(guard).then(() => true, () => false);
+          if (cleared) continue;
         }
       } catch {
         continue;
@@ -193,11 +191,11 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
       try {
         const stats = fsImpl.lstatSync(guard);
         if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
-          ignoreFailureSync(() => fsImpl.unlinkSync(guard));
+          fsImpl.unlinkSync(guard);
           continue;
         }
-      } catch {
-        continue;
+      } catch (failure) {
+        if (hasSourceControlErrorCode(failure) && failure.code === 'ENOENT') continue;
       }
       if (performance.now() >= deadline) return false;
       sleepSync(2);

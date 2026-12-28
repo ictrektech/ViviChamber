@@ -48,7 +48,7 @@ The runtime also exposes `listTerminals({ directory })` and `readTerminal(sessio
 - A delete that arrives while create is still pending leaves a cancellation tombstone. When the PTY arrives, the runtime terminates it immediately, never inserts the session into the live map, and returns a create error while the delete still succeeds.
 - POSIX close uses SIGTERM with bounded SIGKILL escalation. Windows node-pty uses ConPTY teardown for both close and force-kill. Force-kill and idle cleanup terminate process groups immediately where supported. Idle cleanup skips a running agent action run: it ends when the agent stops it, its session is archived or deleted, or the server stops. Removal explicitly sends a fatal scoped closure and evicts client projections even when a PTY backend fails to emit `onExit`; attached terminals are not considered idle.
 - Shutdown is single-flight, rejects new creates, cancels pending creates, and waits for pending creates and restarts before clearing live sessions. A PTY that arrives during shutdown follows the same cancellation cleanup as a pending create that was explicitly closed.
-- On POSIX, shutdown disconnects input and gives terminal workloads a shared 20-second SIGTERM grace. Process-table snapshots retain descendant ownership across shell exit and separate job-control groups; PID start times guard against reused PIDs. Linux reads `/proc` directly so minimal containers do not need `ps`. Shells remain open until the workloads exit, then receive SIGHUP. An exec'ed server receives SIGTERM and the full grace even though it occupies the shell PID. Remaining processes receive SIGKILL at the deadline. A process-table failure warns and forces known owned processes closed. Windows retains ConPTY-owned teardown because it has no POSIX signal protocol.
+- On POSIX, shutdown disconnects input and gives terminal workloads a shared 20-second SIGTERM grace. Process-table snapshots retain descendant ownership across shell exit and separate job-control groups; PID start times guard against reused PIDs. Linux reads `/proc` directly so minimal containers do not need `ps`. Shells remain open until the workloads exit, then receive SIGHUP. An exec'ed server receives SIGTERM and the full grace even though it occupies the shell PID. Remaining processes receive SIGKILL at the deadline. In the Docker image the grace is 4 seconds: Docker kills the container 10 seconds after the stop signal, and OpenCode stops after the terminals and can need 5 seconds itself. A process-table failure warns and forces known owned processes closed. Windows retains ConPTY-owned teardown because it has no POSIX signal protocol.
 
 ## TypeScript boundaries
 
@@ -73,8 +73,8 @@ colour only when its input is a string.
 
 The frame reader accepts every non-null JSON object, including arrays. It does
 not establish a v3 message shape; `runtime.ts` checks the version, kind, session
-id and input after decoding. URL and text-message string guards remain at their
-HTTP and WebSocket boundaries. ArrayBuffer and Uint8Array inputs call separate
+id and input after decoding. The URL string guard remains at its
+HTTP boundary. ArrayBuffer and Uint8Array inputs call separate
 `Buffer.from` overloads with the same runtime semantics: ArrayBuffer storage is
 shared, Uint8Array storage is copied, and an existing Buffer passes through.
 

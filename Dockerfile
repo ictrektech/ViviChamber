@@ -25,7 +25,7 @@ ENV OPENCHAMBER_WEB_BASE=$OPENCHAMBER_WEB_BASE
 # The server imports @openchamber/sdk at runtime, and deps installed with
 # --ignore-scripts, so the root postinstall never built it. Build it here
 # so the runtime stage can copy the output.
-RUN bun run --cwd packages/sdk build
+RUN bun run --cwd packages/sdk build && bun run --cwd packages/account-core build
 RUN bun run --cwd packages/web build:server
 
 FROM server-builder AS builder

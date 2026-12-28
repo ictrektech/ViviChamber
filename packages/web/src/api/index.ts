@@ -11,7 +11,7 @@ import { createWebTerminalAPI } from './terminal';
 import { createWebGitAPI } from './git';
 import { createWebFilesAPI } from './files';
 import { createWebSettingsAPI } from './settings';
-import { createWebPermissionsAPI, vosConversationOperations } from './permissions';
+import { vosConversationOperations } from './vos-conversation-operations';
 import { createWebNotificationsAPI } from './notifications';
 import { createWebPushAPI } from './push';
 import { createWebTrackerAPI } from './trackers';
@@ -47,7 +47,6 @@ export const createWebAPIs = (options: WebAPIsOptions = {}): RuntimeAPIs => {
   git: createWebGitAPI(),
   files: createWebFilesAPI({ urls: activeUrls, getDirectory: () => useDirectoryStore.getState().currentDirectory }),
   settings: createWebSettingsAPI(),
-  permissions: createWebPermissionsAPI(),
   notifications: createWebNotificationsAPI(),
   sourceControl: createWebSourceControlAPI(),
   trackers: createWebTrackerAPI(),
@@ -56,7 +55,7 @@ export const createWebAPIs = (options: WebAPIsOptions = {}): RuntimeAPIs => {
   };
   if (globalThis.window?.__OPENCHAMBER_VOS_BASE__) {
     apis.schedulerDictation = schedulerDictation;
-    apis.permissions.conversationOperations = vosConversationOperations;
+    apis.conversationOperations = vosConversationOperations;
   } else if (isDesktopShell()) {
     Object.defineProperty(apis, 'schedulerDictation', {
       enumerable: true,

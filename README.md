@@ -2,12 +2,17 @@
 
 [ViviChamber desktop and OpenChamber for VOS](https://github.com/ictrektech/ViviChamber/releases/latest) ship together. New desktop installers target Apple silicon Macs and Windows x64. If you installed from the old repository, install once manually, then check for updates in Settings → About. [Upstream sync](UPSTREAM.md)
 
+In the desktop chat composer, open the model picker to choose a built-in provider, a manually configured provider, or a V-Scheduler model. For identical model names, check the host, account and address in the provider heading. Disconnecting a VOS host preserves manual providers. This selection uses the existing APIs.
+
 English | [简体中文](README.zh-CN.md)
 
 [![GitHub stars](https://img.shields.io/github/stars/openchamber/openchamber?style=flat&labelColor=100F0F&color=66800B)](https://github.com/openchamber/openchamber/stargazers)
 [![GitHub release](https://img.shields.io/github/v/release/ictrektech/ViviChamber?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/ictrektech/ViviChamber/releases/latest)
 [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/ZYRSdnwwKA)
 [![Support the project](https://img.shields.io/badge/Support-Project-black?style=flat&labelColor=100F0F&color=EC8B49&logo=patreon&logoColor=FFFCF0)](https://www.patreon.com/openchamber)
+
+> [!IMPORTANT]
+> 🎄 Our team is on holiday break from 25 Dec to 2 Jan. We'll review issues and PRs when we're back. Thanks for your patience, and happy holidays!
 
 <a href="https://www.blacksmith.sh/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/references/badges/blacksmith-dark.svg"><img src="docs/references/badges/blacksmith-light.svg" height="28" alt="CI powered by Blacksmith" /></picture></a>
 
@@ -190,7 +195,7 @@ OpenChamber uses [OpenCode](https://opencode.ai) to run coding agents. We chose 
 
 OpenChamber handles the rest of the workflow. You can decide what to try, keep the agent on track, review the result, connect from another device, and ship the change.
 
-OpenChamber is an independent project and is not affiliated with the OpenCode team.
+OpenChamber is an independent project built by a small team. It is not affiliated with the OpenCode team.
 
 ## Contributing
 

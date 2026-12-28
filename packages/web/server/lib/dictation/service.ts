@@ -495,6 +495,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     if (downloadStates.get(modelId) === 'downloading') {
       return { ok: false, error: 'Model is downloading' };
     }
+    downloadStates.delete(modelId);
     const spec = getLocalSttModelSpec(modelId);
     engines.get(modelId)?.close();
     engines.delete(modelId);
