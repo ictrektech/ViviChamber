@@ -12,7 +12,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { startAgentSkills } from './vivi-vos-skills.mjs';
 import { startVosAsrBridge } from './vivi-vos-asr.mjs';
 import { vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
-import { certFingerprint, vosOrigin, vosAccount, vosRequest, vosAccess, sshTarget } from './vivi-vos-client.mjs';
+import { certFingerprint, vosOrigin, vosAccount, sidebarSignIn, vosRequest, vosAccess, sshTarget } from './vivi-vos-client.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => app.isPackaged ? app.getAppPath()
@@ -137,24 +137,29 @@ function hostSession(host) {
   return partition;
 }
 
-async function login(host, partition) {
+async function loginData(host, partition) {
   if (!host.password || !safeStorage.isEncryptionAvailable()) throw new Error('Set a VOS username and password first.');
   const password = safeStorage.decryptString(Buffer.from(host.password, 'base64'));
   const response = await vosRequest(partition.fetch.bind(partition), host.origin, '/v1000/user/login', {
     json: { username: host.username, password, application: 'nas' },
   });
-  const token = response?.data?.access_token;
+  return response.data;
+}
+
+async function login(host, partition) {
+  const data = await loginData(host, partition);
+  const token = data?.access_token;
   if (!token) throw new Error('VOS did not return an access token.');
-  const expires = Number(response.data.expires_in);
+  const expires = Number(data.expires_in);
   const lifetime = Number.isFinite(expires) && expires > 0 ? Math.min(240, expires / 2) : 120;
   return { token, until: Date.now() + lifetime * 1000 };
 }
 
 async function platformToken(host) {
   const cached = contexts.get(host.id);
-  if (cached && cached.until > Date.now()) return cached.token;
+  if (cached && cached.sessionSuffix === host.sessionSuffix && cached.until > Date.now()) return cached.token;
   const fresh = await login(host, hostSession(host));
-  contexts.set(host.id, fresh);
+  contexts.set(host.id, { ...fresh, sessionSuffix: host.sessionSuffix });
   return fresh.token;
 }
 
@@ -220,8 +225,8 @@ const lan = lanMonitor({
     for (const [key, win] of instances) {
       if (key.startsWith(host.id + ':') && !win.isDestroyed()) reconnectWindow.get(win)?.(host);
     }
-    for (const pane of sidebarViews.values()) {
-      if (pane.id === host.id) pane.open(host);
+    for (const pane of [...sidebarViews.values()]) {
+      if (pane.id === host.id) pane.reopen();
     }
   },
 });
@@ -237,7 +242,7 @@ function monitorLan() {
 }
 app.once('before-quit', () => clearInterval(discoveryTimer));
 
-async function vosSidebar(owner, input, language) {
+async function vosSidebar(owner, input, language, manual = false) {
   const {op, id, bounds, key} = input || {};
   const previous = sidebarViews.get(owner);
   if (op === 'close') {
@@ -249,7 +254,7 @@ async function vosSidebar(owner, input, language) {
   if (op === 'list') {
     monitorLan();
     return (await loadHosts()).map(host => ({
-      id:host.id, name:host.name, origin:host.origin, conflict:lan.conflicts.has(host.id),
+      id:host.id, name:host.username ? host.name + ' · ' + host.username : host.name, origin:host.origin, conflict:lan.conflicts.has(host.id),
     }));
   }
   if (!['show','resize'].includes(op) || !z.string().min(1).safeParse(key).success ||
@@ -261,27 +266,36 @@ async function vosSidebar(owner, input, language) {
   const rect = {x,y,width:Math.max(0,Math.min(size.width-x,Math.round(bounds.width*zoom))),
     height:Math.max(0,Math.min(size.height-y,Math.round(bounds.height*zoom)))};
   if (op === 'resize') {
-    if (previous?.key === key) previous.view.setBounds(rect);
+    if (previous?.key === key) { previous.bounds = bounds; previous.view.setBounds(rect); }
     return;
   }
   if (!z.string().safeParse(id).success) throw new Error('Invalid host');
   sidebarRequests.set(owner, key);
-  const host = id ? (await loadHosts()).find(item => item.id === id) : null;
+  let host, snapshot;
+  do {
+    snapshot = writes;
+    host = id ? (await loadHosts()).find(item => item.id === id) : null;
+  } while (snapshot !== writes);
   if (id && !host) throw new Error('Unknown host');
   if (owner.isDestroyed() || sidebarRequests.get(owner) !== key) return;
-  previous?.close();
+  sidebarViews.get(owner)?.close();
 
   const locale = String(language || app.getLocale());
+  // A web login must never inherit cookies or storage from another account.
+  const web = host && session.fromPartition('vivi-sidebar-' + randomUUID(), { cache:false });
+  if (web) configureCertificates(web, host);
   const view = new WebContentsView({webPreferences:{
     contextIsolation:true, sandbox:true, nodeIntegration:false,
-    ...(host ? { session:hostSession(host) } : {
+    ...(host ? { session:web, backgroundThrottling:false } : {
       preload:path.join(projectDir(),'vivi-vos-hosts-preload.cjs'),
       additionalArguments:[locale.startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],
     }),
   }});
   const wc = view.webContents;
   const parent = owner.webContents;
-  let origin;
+  const origin = host?.origin;
+  const current = () => !owner.isDestroyed() && !wc.isDestroyed() &&
+    sidebarRequests.get(owner) === key && sidebarViews.get(owner)?.view === view;
   function close() {
     if (sidebarViews.get(owner)?.view !== view) return;
     sidebarViews.delete(owner);
@@ -291,20 +305,59 @@ async function vosSidebar(owner, input, language) {
     if (!owner.isDestroyed()) owner.contentView.removeChildView(view);
     owners.delete(wc);
     if (!wc.isDestroyed()) wc.close();
+    if (web) {
+      web.setCertificateVerifyProc(null);
+      void Promise.allSettled([web.closeAllConnections(), web.clearStorageData()]);
+    }
   }
   function navigate(event) {
     if (event.isMainFrame && !event.isSameDocument) close();
   }
-  function open(target) {
-    origin = target.origin;
-    void wc.loadURL(origin + '/').catch(() => {
-      if (!wc.isDestroyed() && origin === target.origin && !owner.isDestroyed()) {
+  function reopen(manualLogin = false) {
+    if (!current()) return;
+    const latest = sidebarViews.get(owner).bounds;
+    close();
+    void vosSidebar(owner, {op:'show', id, bounds:latest, key}, locale, manualLogin).catch(() => {});
+  }
+  async function open() {
+    try {
+      await wc.loadURL(origin + '/');
+    } catch {
+      if (current()) {
+        view.setVisible(true);
         void dialog.showMessageBox(owner, {type:'warning', message:locale.startsWith('zh')
           ? '无法打开 VOS，请检查网络连接和主机证书。' : 'Cannot open VOS. Check the network and host certificate.'});
       }
-    });
+      return;
+    }
+    if (!current()) return;
+    if (!manual && host.username && host.password) {
+      let timer;
+      try {
+        const url = new URL(wc.getURL());
+        if (url.origin !== origin || url.pathname !== '/' || url.username || url.password) throw new Error();
+        const data = await loginData(host, web);
+        if (!current()) return;
+        const signedIn = await Promise.race([
+          wc.executeJavaScript(sidebarSignIn(origin, host.username, data)),
+          new Promise(resolve => { timer = setTimeout(() => resolve(false), 16000); }),
+        ]);
+        if (!signedIn) throw new Error();
+      } catch {
+        // A partial sign-in might already have written tokens. Start clean
+        // and never loop on invalid credentials or an unsupported web client.
+        reopen(true);
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (current()) {
+      view.setVisible(true);
+      wc.setBackgroundThrottling(true);
+    }
   }
-  sidebarViews.set(owner,{id,key,view,close,open});
+  sidebarViews.set(owner,{id,key,view,close,reopen,bounds});
   owner.once('closed',close);
   parent.on('did-start-navigation',navigate);
   parent.once('render-process-gone',close);
@@ -318,9 +371,10 @@ async function vosSidebar(owner, input, language) {
   };
   wc.on('will-navigate',guard);
   wc.on('will-redirect',guard);
+  if (host) view.setVisible(false);
   owner.contentView.addChildView(view);
   view.setBounds(rect);
-  if (host) open(host);
+  if (host) void open();
   else {
     owners.set(wc, owner);
     await wc.loadFile(managerPath());
@@ -375,7 +429,6 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
       if (!updated.password) throw new Error('Enter valid VOS credentials.');
       if (existing?.pin && !pin) updated.pin = existing.pin;
       if (existing?.pin && existing.pin !== updated.pin && !password) throw new Error('VOS_PIN_REENTER_PASSWORD');
-      updated.sessionSuffix = existing && existing.pin !== updated.pin ? '-' + randomUUID() : existing?.sessionSuffix;
       if (existing?.pin === updated.pin) updated.tlsRoot = existing?.tlsRoot;
       const validation = session.fromPartition('vivi-vos-validation-' + randomUUID());
       let observed, renewed, current;
@@ -407,6 +460,8 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
         await validation.closeAllConnections();
         await validation.clearStorageData();
       }
+      updated.sessionSuffix = existing && (existing.pin !== updated.pin || existing.username !== username)
+        ? '-' + randomUUID() : existing?.sessionSuffix;
       updated.tlsRoot ??= await deviceRoot(updated);
       return [...items.filter((item) => item.id !== updated.id), updated];
     }).catch((error) => {
@@ -414,9 +469,9 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
       throw error;
     });
     if (!Array.isArray(next)) return next;
-    if (previous && previous.pin !== updated.pin) {
+    if (previous && previous.sessionSuffix !== updated.sessionSuffix) {
       for (const [key, win] of instances) if (key.startsWith(previous.id + ':')) win.destroy();
-      for (const pane of sidebarViews.values()) if (pane.id === previous.id) pane.close();
+      for (const pane of [...sidebarViews.values()]) if (pane.id === previous.id) pane.reopen();
       const old = hostSession(previous);
       await old.closeAllConnections();
       await old.clearStorageData();
@@ -425,7 +480,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     lan.conflicts.delete(updated.id);
     contexts.delete(updated.id);
     void agentSkills?.refresh().catch(()=>{});
-    if (fresh) contexts.set(updated.id, fresh);
+    if (fresh) contexts.set(updated.id, { ...fresh, sessionSuffix: updated.sessionSuffix });
     hostSession(updated);
     return { hosts: publicHosts(next), savedId: updated.id };
   }
@@ -464,6 +519,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     });
   }
   if (command === 'delete') {
+    for (const pane of sidebarViews.values()) if (pane.id === host.id) pane.close();
     for (const [key, win] of instances) if (key.startsWith(host.id + ':')) win.close();
     ssh?.disconnect(host.id);
     contexts.delete(host.id);

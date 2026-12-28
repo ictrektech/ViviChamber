@@ -26,13 +26,13 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
   const catalogs = new Map();
   const readCatalog = async (host) => {
     const previous = catalogs.get(host.id);
-    if (previous && previous.host === host.origin && previous.until > Date.now()) return previous.pending;
+    if (previous && previous.host === host.origin && previous.sessionSuffix === host.sessionSuffix && previous.until > Date.now()) return previous.pending;
     const pending = (async () => {
       const response = await request(host, routePrefix + '/api/v1/models');
       if (!response.ok) throw new Error('V-Scheduler model discovery failed.');
       return response.json();
     })();
-    catalogs.set(host.id, { host: host.origin, until: Date.now() + 30_000, pending });
+    catalogs.set(host.id, { host: host.origin, sessionSuffix: host.sessionSuffix, until: Date.now() + 30_000, pending });
     try { return await pending; }
     catch (error) {
       if (catalogs.get(host.id)?.pending === pending) catalogs.delete(host.id);

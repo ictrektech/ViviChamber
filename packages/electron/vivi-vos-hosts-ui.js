@@ -16,7 +16,7 @@ for (const [id, en, zh] of [
   ['debug-label','Internal HTTP port','内部 HTTP 调试端口'],
   ['title', 'VOS hosts', 'VOS 主机'], ['add-title', 'Add or update a host', '添加或更新主机'],
   ['address-label', 'IP address or HTTPS URL', 'IP 地址或 HTTPS URL'], ['name-label', 'Name', '名称'],
-  ['user-label', 'VOS username (required)', 'VOS 用户名（必填）'], ['password-label', 'VOS password', 'VOS 密码'],
+  ['user-label', 'VOS username for sidebar sign-in', 'VOS 用户名（侧栏自动登录）'], ['password-label', 'VOS password', 'VOS 密码'],
   ['tls-label', 'Custom VOS certificate', '自定义 VOS 证书'], ['pin-label', 'Certificate SHA-256 fingerprint', '证书 SHA-256 指纹'],
   ['save-button', 'Connect', '连接'], ['hosts-title', 'Connected hosts', '已配置的主机'],
   ['filter-label', 'Find a host, app, or model', '查找主机、应用或模型'],
@@ -90,14 +90,19 @@ async function confirmCertificate({ origin, fingerprint }) {
 }
 
 async function refresh(host) {
-  try { status.set(host.id, await request('probe', { id: host.id })); }
-  catch (error) { status.set(host.id, { error: connectionError(error) }); }
+  let result;
+  try { result = await request('probe', { id: host.id }); }
+  catch (error) { result = { error: connectionError(error) }; }
+  if (!hosts.some(entry => entry.id === host.id && entry.username === host.username)) return;
+  status.set(host.id, result);
   render();
 }
 
 async function followTask(host, app, taskId) {
-  for (let i = 0; i < 60 && hosts.some((entry) => entry.id === host.id); i++) {
+  const current = () => hosts.some(entry => entry.id === host.id && entry.username === host.username);
+  for (let i = 0; i < 60 && current(); i++) {
     const task = await request('task', { id: host.id, taskId });
+    if (!current()) return;
     const progress = [itemName(app), task.status, task.stage, task.error].filter(Boolean).join(' · ');
     tasks.set(host.id, progress);
     if (byId('operations').open) byId('operation-status').textContent = progress;
@@ -449,7 +454,6 @@ function render() {
         form.elements.origin.readOnly = true;
         form.elements.webPort.readOnly = true;
         form.dataset.editId = host.id;
-        form.elements.username.readOnly = Boolean(host.username);
         form.elements.password.required = !host.hasLogin;
         if (host.hasLogin) form.elements.password.placeholder = t('Leave blank to reuse saved password','留空使用已保存的密码');
         byId('cancel-edit').hidden = false;
@@ -520,7 +524,6 @@ function resetForm() {
   delete form.dataset.editId;
   form.elements.webPort.readOnly = false;
   form.elements.origin.readOnly = false;
-  form.elements.username.readOnly = false;
   form.elements.password.required = true;
   form.elements.password.placeholder = '';
   byId('cancel-edit').hidden = true;
@@ -529,6 +532,16 @@ function resetForm() {
 filter.addEventListener('input', () => { render(); });
 byId('cancel-edit').textContent = t('Cancel', '取消');
 byId('cancel-edit').addEventListener('click', resetForm);
+form.elements.username.addEventListener('input', () => {
+  const saved = hosts.find(host => host.id === form.dataset.editId);
+  if (!saved) return;
+  const changed = saved.username !== form.elements.username.value.trim();
+  const password = form.elements.password;
+  password.value = '';
+  password.required = changed || !saved.username || saved.hasLogin === false;
+  password.placeholder = password.required ? t('Enter this account’s password','请输入该账号的密码')
+    : t('Keep saved password','留空保留已保存的密码');
+});
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (save.disabled) return;
@@ -549,6 +562,8 @@ form.addEventListener('submit', async (event) => {
       result = await request('save', { ...data, pin: result.fingerprint });
     }
     hosts = result.hosts;
+    status.delete(data.editId);
+    tasks.delete(data.editId);
     resetForm();
     void findNearby();
     filter.value = '';
