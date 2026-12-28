@@ -66,6 +66,7 @@ function connectionError(error) {
   if (message.includes('valid VOS credentials')) return t('Enter your VOS username and password.', '请填写 VOS 用户名和密码。');
   if (message.includes('Invalid SSH user')) return t('Check the SSH username.', '请检查 SSH 账号。');
   if (message.includes('Enter a SHA-256')) return t('Enter a valid SHA-256 fingerprint.', '请输入有效的 SHA-256 证书指纹。');
+  if (message.includes('VOS_PIN_REENTER_PASSWORD')) return t('Certificate changed. Re-enter your password and verify the new fingerprint.', '证书已变更，请重新输入密码并核对新指纹。');
   if (/VOS_CERT_CHANGED|ERR_CERT/.test(message)) {
     return t('Certificate verification failed. Check the host address and saved fingerprint.', '证书校验失败。请核对主机地址和已保存的指纹，证书变更后请先向管理员确认。');
   }

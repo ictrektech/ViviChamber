@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { lanMonitor } from './vivi-vos-lan.mjs';
+import { lanMonitor, validRenewal, deviceRoot } from './vivi-vos-lan.mjs';
 import { miniProviders } from './vivi-mini-providers.mjs';
 import { isNetworkAccessBlocked, watchEnterprisePolicy } from '@openchamber/web/server/lib/enterprise-mode.js';
 import { createSshSessions } from './vivi-vos-ssh.mjs';
@@ -116,17 +116,23 @@ function publicHosts(hosts) {
   return hosts.map(({ id, name, origin, username, pin, ...rest }) => ({ id, name, origin, username, pin, hasLogin:Boolean(username && rest.password), ...vosAccess(rest) }));
 }
 
+// Already-open views must also recognize renewals after a legacy pin is enrolled.
+const enrolledRoots = new Map();
 function configureCertificates(partition, host) {
+  const key = host.id + ':' + host.pin;
+  if (host.tlsRoot) enrolledRoots.set(key, host.tlsRoot);
   const hostname = new URL(host.origin).hostname;
   partition.setCertificateVerifyProc(host.pin ? (request, callback) => {
     if (request.hostname !== hostname) return callback(-3);
     const certificate = request.certificate?.data;
-    callback(typeof certificate === 'string' && certFingerprint(certificate) === host.pin ? 0 : -2);
+    const root = enrolledRoots.get(key);
+    callback(typeof certificate === 'string' && (root ? validRenewal(certificate, hostname, root)
+      : certFingerprint(certificate) === host.pin) ? 0 : -2);
   } : null);
 }
 
 function hostSession(host) {
-  const partition = session.fromPartition('persist:vivi-vos-' + host.id);
+  const partition = session.fromPartition('persist:vivi-vos-' + host.id + (host.sessionSuffix || ''));
   configureCertificates(partition, host);
   return partition;
 }
@@ -204,6 +210,7 @@ const sidebarRequests = new WeakMap();
 const networkAllowed = () => !isNetworkAccessBlocked();
 const lan = lanMonitor({
   load: loadHosts, commit: changeHosts, allowed: networkAllowed,
+  onEnroll: hostSession,
   async onMove(host) {
     contexts.delete(host.id);
     ssh?.disconnect(host.id);
@@ -354,10 +361,12 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     const password = String(data.password ?? '');
     if (password.length > 1024 || !username) throw new Error('Enter valid VOS credentials.');
     if (password && !safeStorage.isEncryptionAvailable()) throw new Error('The operating-system credential store is unavailable.');
+    let previous;
     let updated;
     let fresh;
     const next = await changeHosts(async (items) => {
       const existing = vosAccount(items, origin, username, password, data.editId);
+      previous = existing;
       updated = {
         lanDevice: lan.deviceAt(origin) || (existing?.origin === origin ? existing.lanDevice : undefined),
         id: existing?.id || randomUUID(), name, origin, username, pin, ...vosAccess(data),
@@ -365,12 +374,17 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
       };
       if (!updated.password) throw new Error('Enter valid VOS credentials.');
       if (existing?.pin && !pin) updated.pin = existing.pin;
+      if (existing?.pin && existing.pin !== updated.pin && !password) throw new Error('VOS_PIN_REENTER_PASSWORD');
+      updated.sessionSuffix = existing && existing.pin !== updated.pin ? '-' + randomUUID() : existing?.sessionSuffix;
+      if (existing?.pin === updated.pin) updated.tlsRoot = existing?.tlsRoot;
       const validation = session.fromPartition('vivi-vos-validation-' + randomUUID());
-      let observed;
+      let observed, renewed, current;
       validation.setCertificateVerifyProc((request, callback) => {
         if (request.hostname !== new URL(origin).hostname || !request.certificate?.data) return callback(-3);
         observed = certFingerprint(request.certificate.data);
-        if (updated.pin) return callback(observed === updated.pin ? 0 : -2);
+        renewed = validRenewal(request.certificate.data, request.hostname, updated.tlsRoot);
+        current = request.certificate.validStart * 1000 <= Date.now() && Date.now() < request.certificate.validExpiry * 1000;
+        if (updated.pin) return callback((updated.tlsRoot ? renewed : observed === updated.pin) ? 0 : -2);
         callback(-3);
       });
       try {
@@ -379,7 +393,11 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
         fresh = await login(updated, validation);
         if (!updated.pin && observed && updated.lanDevice) updated.pin = observed;
       } catch (error) {
-        if (observed && updated.pin && observed !== updated.pin) throw new Error('VOS_CERT_CHANGED');
+        if (observed && updated.pin && observed !== updated.pin && !renewed) {
+          if (!current || !data.editId || updated.pin !== existing?.pin) throw new Error('VOS_CERT_CHANGED');
+          if (!password) throw new Error('VOS_PIN_REENTER_PASSWORD');
+          throw Object.assign(new Error('VOS_CERT_CONFIRM'), { origin, observed });
+        }
         if (observed && !updated.pin && /ERR_CERT_(AUTHORITY_INVALID|COMMON_NAME_INVALID)/.test(error.message)) {
           throw Object.assign(new Error('VOS_CERT_CONFIRM'), { origin, observed });
         }
@@ -389,12 +407,20 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
         await validation.closeAllConnections();
         await validation.clearStorageData();
       }
+      updated.tlsRoot ??= await deviceRoot(updated);
       return [...items.filter((item) => item.id !== updated.id), updated];
     }).catch((error) => {
       if (error.message === 'VOS_CERT_CONFIRM') return { origin: error.origin, fingerprint: error.observed };
       throw error;
     });
     if (!Array.isArray(next)) return next;
+    if (previous && previous.pin !== updated.pin) {
+      for (const [key, win] of instances) if (key.startsWith(previous.id + ':')) win.destroy();
+      for (const pane of sidebarViews.values()) if (pane.id === previous.id) pane.close();
+      const old = hostSession(previous);
+      await old.closeAllConnections();
+      await old.clearStorageData();
+    }
     ssh?.disconnect(updated.id);
     lan.conflicts.delete(updated.id);
     contexts.delete(updated.id);

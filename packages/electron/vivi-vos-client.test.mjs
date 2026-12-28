@@ -191,3 +191,34 @@ test('new hosts always require VOS credentials, including SSH-only legacy record
   assert.equal(vosAccount(items,origin,'alice','','saved'),saved);
   assert.equal(vosAccount([],origin,'bob','test'),undefined);
 });
+
+test('VOS renewal requires the original device CA, server usage, address and valid dates', async t => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { validRenewal } = await import('./vivi-vos-lan.mjs');
+  try { execFileSync('openssl', ['version']); } catch { return t.skip('OpenSSL unavailable'); }
+  const cwd = mkdtempSync(join(tmpdir(), 'vos-ca-'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const run = (...args) => execFileSync('openssl', args, {cwd, stdio:'pipe'});
+  const read = name => readFileSync(join(cwd, name));
+  for (const name of ['device', 'other']) {
+    run('req', '-new', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+      '-subj', '/CN=ICTREK VOS TLS Root CA (abc123)', '-addext', 'basicConstraints=critical,CA:TRUE',
+      '-keyout', name+'.key', '-out', name+'.crt');
+  }
+  const root = read('device.crt');
+  for (const [serial, ip, usage] of [[1,'192.168.1.2','serverAuth'],[2,'192.168.1.3','serverAuth'],[3,'192.168.1.3','clientAuth']]) {
+    run('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=VOS', '-keyout', 'leaf.key', '-out', 'leaf.csr');
+    writeFileSync(join(cwd,'ext'), 'subjectAltName=IP:'+ip+'\nextendedKeyUsage='+usage+'\n');
+    run('x509','-req','-days','1','-in','leaf.csr','-CA','device.crt','-CAkey','device.key',
+      '-set_serial',String(serial),'-extfile','ext','-out','leaf.crt');
+    const leaf = read('leaf.crt');
+    assert.equal(validRenewal(leaf, ip, root), usage === 'serverAuth');
+    assert.equal(validRenewal(leaf, '192.168.1.9', root), false);
+    assert.equal(validRenewal(leaf, ip, read('other.crt')), false);
+    assert.equal(validRenewal(leaf, ip, root, Date.now()+36*3600000), false);
+    assert.equal(validRenewal(leaf, ip, undefined), false);
+  }
+});
