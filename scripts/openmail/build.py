@@ -13,6 +13,37 @@ def patch(file, old, new):
         raise RuntimeError(f'CitrusMail contract changed: {file}')
     p.write_text(s.replace(old,new,1),encoding='utf8')
 
+shutil.copyfile(here/'extract.post.ts',root/'server/api/ai/extract.post.ts')
+shutil.copyfile(here/'google.post.ts',root/'server/api/oauth/google.post.ts')
+patch('server/utils/oauth-microsoft.ts', "String(raw.clientId ?? '').trim()", "String(raw.clientId || Reflect.get(globalThis, Symbol.for('vivi.msId')) || '').trim()")
+patch('server/utils/oauth-microsoft.ts', "return provider === 'microsoft' && !!config().clientId", "return false // The embedded host uses device authorization instead.")
+patch('shared/types/index.d.ts', "provider: 'microsoft'", "provider: 'microsoft' | 'google'")
+patch('server/utils/oauth-microsoft.ts','  return { ...account, oauth: await microsoftRefresh(account.oauth) }', """  if (account.oauth.provider === 'google') {
+    return { ...account, oauth: await Reflect.get(globalThis, Symbol.for('vivi.refresh'))(account.oauth) }
+  }
+  return { ...account, oauth: await microsoftRefresh(account.oauth) }""")
+patch('server/utils/account.ts','[fresh, ...(session.secure?.others ?? [])]', '[session.secure?.account, ...(session.secure?.others ?? [])].map(a => a?.email === fresh.email ? fresh : a).filter((a): a is AccountSettings => !!a)')
+patch('server/utils/dav.ts', '  const client = new DAVClient({', """  const google = account.oauth?.provider === 'google'
+  if (google && new URL(serverUrl).origin !== (kind === 'caldav' ? 'https://apidata.googleusercontent.com' : 'https://www.googleapis.com')) {
+    throw createError({ status: 400, message: 'Use a separate source for another DAV host.' })
+  }
+  const client = new DAVClient({""")
+patch('server/utils/dav.ts', 'credentials: { username:', 'credentials: google ? { accessToken: account.oauth!.accessToken } : { username:')
+patch('server/utils/dav.ts', "authMethod: 'Basic'", "authMethod: google ? 'Bearer' : 'Basic'")
+patch('server/utils/dav.ts', '.update(account.password)', '.update(account.oauth?.accessToken || account.password)')
+# The workspace supplies the original revision. Preserve native offline replay without this header.
+patch('server/api/contacts.get.ts','[vcardToContact(card.data, encodeId(new URL(card.url, book.url).href), bookId)]','[{...vcardToContact(card.data, encodeId(new URL(card.url, book.url).href), bookId), version: card.etag}]')
+patch('server/api/events.get.ts','calendarId, query, zone)', 'calendarId, query, zone).map(item => ({...item, version: object.etag}))')
+for route in ('contacts/[id].put','contacts/[id].delete','events/[id].patch','events/[id].delete'):
+    f = 'server/api/' + route + '.ts'
+    patch(f,'import { ', 'import { getRequestHeader, createError as conflictError, ')
+    patch(f,'  const id =', "  const expected = getRequestHeader(event, 'x-vivi-version')\n  const id =")
+    if route.startswith('events'):
+        patch(f,'  if (!found) {', '  if (expected && expected !== found?.object.etag) throw conflictError({ status: 412 })\n  if (!found) {')
+    elif route.endswith('put'):
+        patch(f,'  if (!existing) {','  if (expected && expected !== existing?.etag) throw conflictError({ status: 412 })\n  if (!existing) {')
+    else:
+        patch(f,'await deleteObject(dav, url)', 'await deleteObject(dav, url, expected)')
 patch('nuxt.config.ts','    enabled: true','    enabled: false')
 patch('nuxt.config.ts','  nitro: {',"""  nitro: {
     preset: 'node-listener',
@@ -42,6 +73,10 @@ for field in ('logo', 'favicon'):
     patch('app/app.config.ts', f"{field}: '',", f"{field}: '{icon}',")
 patch('server/utils/account.ts','import { createError, isNuxtError','import { getRequestHeader, createError, isNuxtError')
 patch('server/utils/account.ts','  const account = session.secure?.account', '''  const selected = getRequestHeader(event,'x-vivi-sender')
+  if (selected?.startsWith('dav%3A')) {
+    const resolve = Reflect.get(globalThis, Symbol.for('vivi.dav'))
+    return resolve(decodeURIComponent(selected))
+  }
   const account = selected
     ? [session.secure?.account, ...(session.secure?.others ?? [])].find(a => a?.email === decodeURIComponent(selected))
     : session.secure?.account''')
@@ -49,7 +84,8 @@ patch('server/middleware/01.request-guard.ts','  const url = getRequestURL(event
   const prefix = process.env.NUXT_APP_BASE_URL || '/'
   if (url.pathname.startsWith(prefix)) url.pathname = '/' + url.pathname.slice(prefix.length)''')
 patch('app/components/auth/provider-hint/index.vue','{{ discovery.provider ?','{{ viviLanguage === "zh-CN" ? "已识别 " + (discovery.provider || discovery.incoming.host) : discovery.provider ?')
-(root/'app/plugins/vivi.client.js').write_text('export default defineNuxtPlugin(() => {\n'+(here/'preview.js').read_text(encoding='utf8')+(here/'calendar.js').read_text(encoding='utf8')+'\n})',encoding='utf8')
+shutil.copyfile(root/'server/utils/vcard.ts',root/'app/vivi-vcard.ts')
+(root/'app/plugins/vivi.client.js').write_text("import {contactToVcard,vcardToContact} from '../vivi-vcard'\n"+'export default defineNuxtPlugin(() => {\n'+(here/'preview.js').read_text(encoding='utf8')+(here/'calendar.js').read_text(encoding='utf8')+'\n'+(here/'workspace.js').read_text(encoding='utf8')+'\n})',encoding='utf8')
 patch('app/components/open-source-note/index.vue','  if (props.short)', '''  if (viviLanguage.value==='zh-CN') return props.short?'开源软件':'开源邮箱，基于'
   if (props.short)''')
 patch('app/components/open-source-note/index.vue',"{{ ' by ' }}",'''{{ viviLanguage === "zh-CN" ? " " : " by " }}''')
@@ -72,10 +108,11 @@ run('install','--frozen-lockfile','--ignore-scripts')
 run('build')
 if stage.exists(): shutil.rmtree(stage)
 shutil.copytree(root/'.output',stage)
+shutil.copy(root/'LICENSE',stage/'LICENSE')
 for asset in (stage/'public/_nuxt').glob('*'):
     if asset.suffix in ('.js', '.css') and asset.stat().st_size >= 1024:
         asset.with_name(asset.name + '.gz').write_bytes(gzip.compress(asset.read_bytes(), compresslevel=6, mtime=0))
 shutil.copy(root/'LICENSE',stage/'LICENSE')
-for name in ['service.mjs','agent.mjs','archive.mjs']:
+for name in ['service.mjs','agent.mjs','archive.mjs','hub.mjs','oauth.mjs','graph.mjs']:
     shutil.copy(here/name,stage/name)
 subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','install','--prefix',str(stage),'--no-audit','--no-fund','--ignore-scripts','--no-save','yauzl@3.4.0'],check=True,env=env)

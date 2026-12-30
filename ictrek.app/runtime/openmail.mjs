@@ -18,7 +18,9 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
     await chown(home, owner, owner);
     const child = fork(join(root, 'service.mjs'), [], {
       execPath:join(root,'node'), uid:owner,gid:owner, cwd:home,execArgv:[],
-      env:{NUXT_APP_BASE_URL:base,HOME:home,LANG:'C.UTF-8',NODE_ENV:'production'},
+      env:{NUXT_APP_BASE_URL:base,HOME:home,
+        VIVI_MAIL_MICROSOFT_CLIENT_ID:process.env.VIVI_MAIL_MICROSOFT_CLIENT_ID,
+        LANG:'C.UTF-8',NODE_ENV:'production'},
       stdio:['ignore','ignore','ignore','ipc'],
     });
     const pending = new Map();
