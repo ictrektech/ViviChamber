@@ -256,7 +256,7 @@ async function vosSidebar(owner, input, language, manual = false, botTurn) {
   if (op === 'vivibot') {
     const root = path.dirname(miniDir());
     botModule ??= await import(pathToFileURL(path.join(root, 'vivibot', 'main.mjs')).href);
-    return botModule.openBot(owner, language, networkAllowed, botTurn, {loadHosts,platformToken,hostSession,vosSidebar,conflict:h=>lan.conflicts.has(h.id)});
+    return botModule.openBot(owner, language, networkAllowed, botTurn, {loadMail,loadHosts,platformToken,hostSession,vosSidebar,conflict:h=>lan.conflicts.has(h.id)});
   }
   if (op === 'list') {
     monitorLan();
