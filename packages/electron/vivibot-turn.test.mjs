@@ -35,3 +35,35 @@ test('the selected model must match the created session before sending',async()=
  assert.equal(list.length,1)
  await assert.rejects(turn({},'hi',new AbortController().signal,list[0].value),/mismatch/)
 })
+
+test('shows current session text before idle and reconciles history without re-submitting',async()=>{
+  const history=[],updates=[]
+  let push, sent=0
+  const turn=chamberTurn(async(path,body)=>{
+    if(path.endsWith('/sessions'))return {sessionId:'ours'}
+    if(path.endsWith('/prompt')){
+      sent++
+      history.push({id:'u',type:'user',text:body.text})
+      return
+    }
+    return history.slice().reverse()
+  },async(signal,receive)=>{push=receive})
+  const abort=new AbortController()
+  const state=await turn({},'hello',abort.signal,undefined,value=>{if(value)updates.push(value)})
+  const emit=(sessionID,delta,type='session.text.delta')=>push({payload:{type,data:{sessionID,delta,assistantMessageID:'a'}}})
+  emit('other','foreign')
+  emit('ours','private','session.reasoning.delta')
+  emit('ours','first')
+  emit('ours',' second')
+  assert.deepEqual(updates,['first','first second'])
+  history.push({type:'assistant',id:'a',content:[{type:'text',text:'first second third'}]})
+  const pending=await turn(state,undefined,abort.signal)
+  assert.ok(pending.pending)
+  assert.equal(pending.reply,'first second third')
+  history.push({type:'idle',id:'i'})
+  assert.equal((await turn(pending,undefined,abort.signal)).reply,'first second third')
+  abort.abort()
+  emit('ours','late')
+  assert.equal(updates.length,2)
+  assert.equal(sent,1)
+})

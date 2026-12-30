@@ -3317,7 +3317,34 @@ async function localBotRequest(route, body, method = 'POST') {
         return text ? JSON.parse(text) : undefined;
 
 }
-const botTurn = chamberTurn(localBotRequest);
+async function subscribeBotText(signal, receive) {
+  if (!state.sidecarUrl) return;
+  const response = await fetch(new URL('/api/global/event', state.sidecarUrl), {
+    signal, redirect: 'error',
+    headers: {authorization: 'Bearer ' + readDesktopLocalClientToken(), accept: 'text/event-stream'},
+  });
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    await response.body?.cancel();
+    return;
+  }
+  const consume = async () => {
+    let buffer = '';
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      buffer += chunk;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      if (buffer.length > 4000000) return;
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        let frame;
+        try { frame = JSON.parse(line.slice(5)); } catch { continue; }
+        receive(frame);
+      }
+    }
+  };
+  void consume().catch(()=>{}); // Session history reconciles interrupted streams.
+}
+const botTurn = chamberTurn(localBotRequest, subscribeBotText);
 let localBots;
 function startLocalBots() {
   if (!localBots) {
