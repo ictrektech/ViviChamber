@@ -247,3 +247,7 @@ Freefall 使用独立的规划、安全检查和系统输入模块，只操作�
 在聊天中要求起草报销邮件。核对报销单并确认连同原件出单后，助手会根据最近一次核验的 ZIP（不超过 16 MiB）起草主题和正文并附上压缩包。在邮箱展开表格或单据核对信息，不支持预览的格式可下载原件。修改明细后须重新出单。先在邮箱配置账户，核对收件人，单独选择发件账户并确认发送。可用 contacts:search 搜索联系人，settings:get 读取偏好。当前无邮件服务商在线通讯录和日历接口。
 
 将 reimbursement.py mail --app ID --to finance@example.com --lang zh --payload 的输出通过管道交给 openmail 技能的认证命令。省略 --payload 可查看摘要。draft:update 接收 archive {name, base64} 并返回 draftId，修改正文时携带该编号即可保留附件。草稿失效或压缩包不可读时分别返回 invalid_draft 或 invalid_archive。发送草稿需调用 draft:send 并由用户确认。
+
+## ViviBot
+
+从侧边栏选择 **ViviBot**，在右侧直接对话。选择当前桌面应用可使用本机 Agent，选择 OpenBot 可连接其服务。选择 Token Mesh 后进入设置，通过 Console 登录创建密钥或导入已有 API Key，加载并选择对话模型后保存。调用可能计费。也可配对 VOS 上的 ViviBot，复用 NAS 已配置的服务。引用当前对话会把已显示的消息插入草稿，请核对后再发送。此功能未增加宿主应用的公共 API。

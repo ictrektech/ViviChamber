@@ -3304,14 +3304,8 @@ const fileDownloadSink = createFileDownloadSink({
   replaceFile: replaceFileWithRetry,
 });
 
-let localBots;
-function startLocalBots() {
-  if (!localBots) {
-    const root = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(app.getAppPath(), '../../ictrek.app/runtime');
-    localBots = import(pathToFileURL(path.join(root, 'bot-desktop.mjs')).href).then(({ desktopBots }) => desktopBots({
-      home: path.join(app.getPath('userData'), 'im-bots'),
-      storage: safeStorage,
-      async openCode(route, body, method) {
+import { chamberTurn } from './vivibot-turn.mjs';
+async function localBotRequest(route, body, method = 'POST') {
         if (!state.sidecarUrl) throw new Error('Local agent unavailable');
         const response = await fetch(new URL(route, state.sidecarUrl), {
           redirect: 'error', signal: AbortSignal.timeout(30000),
@@ -3321,7 +3315,17 @@ function startLocalBots() {
         if (!response.ok) throw Object.assign(new Error('Local agent request failed'), {status: response.status});
         const text = await response.text();
         return text ? JSON.parse(text) : undefined;
-      },
+
+}
+const botTurn = chamberTurn(localBotRequest);
+let localBots;
+function startLocalBots() {
+  if (!localBots) {
+    const root = app.isPackaged ? path.join(process.resourcesPath, 'vivi-agent') : path.resolve(app.getAppPath(), '../../ictrek.app/runtime');
+    localBots = import(pathToFileURL(path.join(root, 'bot-desktop.mjs')).href).then(({ desktopBots }) => desktopBots({
+      home: path.join(app.getPath('userData'), 'im-bots'),
+      storage: safeStorage,
+      openCode: localBotRequest,
     })).catch(error => { localBots = undefined; throw error; });
   }
   return localBots;
@@ -3345,7 +3349,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       if (command === 'desktop_computer_use' && ['policy','prompt','running'].includes(args.action)) {
         return chatPolicy.update(senderWebContents,args);
       }
-      return command === 'desktop_computer_use' ? computerUseSettings(args.action) : desktopVosSettings(browserWindow, args, state.serverHandle);
+      return command === 'desktop_computer_use' ? computerUseSettings(args.action) : desktopVosSettings(browserWindow, args, state.serverHandle, botTurn);
     case 'desktop_collect_local_diagnostics':
       {
         const ssh = collectSshBufferDiagnostics(sshManager.diagnosticLogSnapshots());

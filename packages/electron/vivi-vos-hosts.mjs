@@ -28,7 +28,9 @@ const panes = new WeakMap();
 const owners = new WeakMap();
 let agentSkills;
 let mailModule;
+let botModule;
 const refreshMailPolicy = () => {
+  if (isNetworkAccessBlocked()) botModule?.lock();
   mailModule?.setNetworkPolicy(isNetworkAccessBlocked);
   if (isNetworkAccessBlocked()) for (const pane of sidebarViews.values()) pane.close();
 };
@@ -242,7 +244,7 @@ function monitorLan() {
 }
 app.once('before-quit', () => clearInterval(discoveryTimer));
 
-async function vosSidebar(owner, input, language, manual = false) {
+async function vosSidebar(owner, input, language, manual = false, botTurn) {
   const {op, id, bounds, key} = input || {};
   const previous = sidebarViews.get(owner);
   if (op === 'close') {
@@ -251,6 +253,11 @@ async function vosSidebar(owner, input, language, manual = false) {
     return;
   }
   if (!networkAllowed()) throw new Error('Network access is disabled');
+  if (op === 'vivibot') {
+    const root = path.dirname(miniDir());
+    botModule ??= await import(pathToFileURL(path.join(root, 'vivibot', 'main.mjs')).href);
+    return botModule.openBot(owner, language, networkAllowed, botTurn);
+  }
   if (op === 'list') {
     monitorLan();
     return (await loadHosts()).map(host => ({
@@ -590,8 +597,8 @@ export function updateControlLocale(locale) {
   controlModule?.updateLocale(locale);
 }
 
-export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini, task}, handle) {
-  if (action === 'sidebar') return vosSidebar(owner, task, locale);
+export function desktopVosSettings(owner, {action, locale, bounds, id, theme, mini, task}, handle, botTurn) {
+  if (action === 'sidebar') return vosSidebar(owner, task, locale, false, botTurn);
   if (action === 'openmail') return showOpenMail(locale, task);
   const current = panes.get(owner);
   if (action === 'detach') {

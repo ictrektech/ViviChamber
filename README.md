@@ -365,3 +365,7 @@ Choose models per engine under Settings → MiniSkydive / Freefall and start. Gr
 VOS Mail embeds the login icon and caches fingerprinted scripts and styles in the browser. This cache excludes accounts, messages and attachments. API and sign-in behavior are unchanged.
 
 If OpenChamber or VAI Space cannot start a session after a VOS app restart, wait five minutes from lock creation and retry once. OpenChamber checks for an abandoned lock when its own process ID was reused. It leaves open locks in place. If the problem persists, use Settings → VOS → Diagnostics and Repair. Do not delete workspace files. API requests and permissions are unchanged.
+
+## ViviBot
+
+Select **ViviBot** in the sidebar to chat in the main pane. Choose the host to use its configured agent, OpenBot for its service, or Token Mesh for direct chat. In Token Mesh settings sign in with Console to create a key or import an existing key, load chat models, select one and save. Calls may incur charges. For shared NAS access, pair the device with ViviBot on VOS and choose its configured connection. Quoting the current conversation inserts rendered text into the draft. Review it before sending. This integration adds no public host API.

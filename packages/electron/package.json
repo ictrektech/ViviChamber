@@ -119,6 +119,7 @@
     "extraResources": [
       { "from": "../../scripts/miniskydive", "to": "miniskydive" },
       { "from": "../../scripts/openmail", "to": "openmail" },
+      { "from": "../../scripts/vivibot", "to": "vivibot" },
       {
         "from": "../../ictrek.app/runtime",
         "to": "vivi-agent",

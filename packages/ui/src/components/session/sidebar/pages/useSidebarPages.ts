@@ -38,7 +38,7 @@ export type SidebarPage = {
 function subscribeMail(notify: () => void) {
   window.addEventListener('vivi-mail-change', notify);
   const unsubscribe = useUIStore.subscribe((state, previous) => {
-    if (mailVisible() && (
+    if ((mailVisible() || botVisible()) && (
       state.isOverviewOpen !== previous.isOverviewOpen ||
       state.isSourceBoardOpen !== previous.isSourceBoardOpen ||
       state.isScheduledTasksDialogOpen !== previous.isScheduledTasksDialogOpen ||
@@ -54,6 +54,7 @@ function subscribeMail(notify: () => void) {
   };
 }
 
+const botVisible = () => document.documentElement.hasAttribute('data-vivi-bot-open');
 const mailVisible = () => document.documentElement.hasAttribute('data-vivi-mail-open');
 
 export const useSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
@@ -75,6 +76,7 @@ export const useArrangedSidebarPages = (enabled: boolean): readonly SidebarPage[
 const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
   const { t, locale } = useI18n();
   const remote = useDesktopRemoteHostActive();
+  const botOpen = React.useSyncExternalStore(subscribeMail, botVisible, () => false);
   const mailOpen = React.useSyncExternalStore(subscribeMail, mailVisible, () => false);
   const overviewAvailable = useUIStore((state) => state.overviewFeatureAvailable);
   const isOverviewOpen = useUIStore((state) => state.isOverviewOpen);
@@ -91,7 +93,7 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
     if (!enabled) return [];
     const ui = useUIStore.getState;
     const builtin = (id: BuiltinPageId, label: string, open: boolean, set: (open: boolean) => void, shortcut: ShortcutActionId | null = null): SidebarPage => (
-      { id, label, icon: builtinPageIcon(id), iconSrc: null, open: !mailOpen && open, toggle: () => set(mailOpen || !open), shortcut }
+      { id, label, icon: builtinPageIcon(id), iconSrc: null, open: !botOpen && !mailOpen && open, toggle: () => set(mailOpen || !open), shortcut }
     );
     const pages: SidebarPage[] = [];
     if (overviewAvailable) {
@@ -103,6 +105,14 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       builtin('archive', t('sessions.sidebar.nav.archive'), isArchiveOpen, (open) => ui().setArchivePageOpen(open), 'open_archive'),
       builtin('stats', t('usageStats.openAction'), isUsageOpen, (open) => ui().setUsageStatsPageOpen(open)),
     );
+    const openBot = (globalThis as { viviOpenBot?: () => void }).viviOpenBot;
+    if (!remote && !enterpriseMode && (openBot || isDesktopLocalOriginActive())) {
+      pages.push({
+        id: 'vivibot', label: 'ViviBot', icon: 'chat-ai-3', iconSrc: null, open: botOpen, shortcut: null,
+        toggle: () => openBot ? openBot() : void invokeDesktop('desktop_vos_settings', { action: 'sidebar', locale, task: { op: 'vivibot' } })
+          .catch((error) => window.alert(String(error))),
+      });
+    }
     const mail = (globalThis as { viviOpenMail?: (locale: string) => void }).viviOpenMail;
     if (!remote && (mail || isDesktopLocalOriginActive())) {
       pages.push({
@@ -116,7 +126,7 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       pages.push(builtin('integrations', t('integrationsCatalog.sidebar.open'), isIntegrationsCatalogOpen, (open) => ui().setIntegrationsCatalogOpen(open)));
     }
     for (const guest of guestPages) {
-      const open = !mailOpen && openGuestPageId === guest.id;
+      const open = !botOpen && !mailOpen && openGuestPageId === guest.id;
       pages.push({
         id: `guest:${guest.id}`,
         label: guest.pageTitle ?? guest.name,
@@ -128,5 +138,5 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
       });
     }
     return pages;
-  }, [enabled, locale, mailOpen, remote, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
+  }, [enabled, locale, botOpen, mailOpen, remote, enterpriseMode, guestPages, isArchiveOpen, isIntegrationsCatalogOpen, isOverviewOpen, isScheduledOpen, isSourceBoardOpen, isUsageOpen, openGuestPageId, overviewAvailable, t]);
 };
