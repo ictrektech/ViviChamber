@@ -19,3 +19,19 @@ test('only the idle belonging to our prompt completes a ViviBot turn', async () 
   assert.equal((await turn(poll,undefined,signal)).reply,'ours');
   await assert.rejects(turn({id:'ses_test'},'Hello',signal),/busy/);
 });
+test('the selected model must match the created session before sending',async()=>{
+ const model={providerID:'local',modelID:'sample'}
+ const turn=chamberTurn(async (path,body)=>{
+   if(path.startsWith('/api/model?'))return [model,{...model,enabled:false}]
+   if(path.endsWith('/sessions')){
+     assert.equal(body.modelID,'sample')
+     assert.equal(body.providerID,'local')
+     return {sessionId:'test'}
+   }
+   if(path==='/api/session/test')return {model:{providerID:'other',id:'sample'}}
+   assert.fail('should never send')
+ })
+ const list=await turn.models()
+ assert.equal(list.length,1)
+ await assert.rejects(turn({},'hi',new AbortController().signal,list[0].value),/mismatch/)
+})
