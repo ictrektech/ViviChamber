@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const marker = 'packages/ui/src/components/session/sidebar/pages/VosSidebar.tsx';
-/** 自定位仓库根，避免把层数写死在相对路径里。 */
+/**
+ * 自定位仓库根，避免把层数写死在相对路径里。
+ * 必须走 fileURLToPath：URL.pathname 在 Windows 上是 "/D:/a/..." 这种非法路径，
+ * 拼出来的候选目录永远不存在，CI 的 Windows 作业会直接失败。
+ */
 const findRoot = () => {
-  let dir = dirname(new URL(import.meta.url).pathname);
-  while (dir !== dirname(dir)) {
-    if (existsSync(join(dir, marker))) return dir;
-    dir = dirname(dir);
+  const segments = marker.split('/');
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    if (existsSync(join(dir, ...segments))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
   }
   throw new Error(`cannot locate the repository root from ${marker}`);
 };
