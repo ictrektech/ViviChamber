@@ -1,6 +1,6 @@
 // VOS gateway. Only authenticated UI sessions may answer an Agent prompt.
 import { fork } from 'node:child_process';
-import { mkdir, chown, readFile } from 'node:fs/promises';
+import { mkdir, chown, chmod, stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -13,11 +13,19 @@ export function mailGateway({ distribution, sessionFor, browserOriginAllowed, js
     const home = join('/data/openmail', String(uid));
     // Tenant agents cannot read the mail service key, mailbox or browser approvals.
     const owner = 65536 + uid;
+    // SQLite resolves the absolute path even when the worker starts inside home.
+    // Give only the mail group traversal of a private, root-owned VOS volume.
+    const mailGroup = 65536;
+    const volume = await stat('/data');
+    if (volume.uid === 0 && (volume.mode & 0o777) === 0o700) {
+      await chown('/data', 0, mailGroup);
+      await chmod('/data', 0o710);
+    }
     await mkdir('/data/openmail', {recursive:true,mode:0o711});
     await mkdir(home, {recursive:true,mode:0o700});
     await chown(home, owner, owner);
     const child = fork(join(root, 'service.mjs'), [], {
-      execPath:join(root,'node'), uid:owner,gid:owner, cwd:home,execArgv:[],
+      execPath:join(root,'node'), uid:owner,gid:mailGroup, cwd:home,execArgv:[],
       env:{NUXT_APP_BASE_URL:base,HOME:home,
         VIVI_MAIL_MICROSOFT_CLIENT_ID:process.env.VIVI_MAIL_MICROSOFT_CLIENT_ID,
         LANG:'C.UTF-8',NODE_ENV:'production'},

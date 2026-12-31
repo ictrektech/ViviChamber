@@ -432,3 +432,10 @@ On desktop, choose **Run on → Direct chat only**, select Token Mesh or OpenCod
 On desktop, select a saved VOS host under Run on. In ViviBot on VOS or in VAI Space, choose OpenChamber or V-Scheduler. Open Host apps to check installed apps, compute nodes, scheduled tasks, V-Office files, Image Studio jobs and outputs, or HybRAG knowledge bases as the current user. In a connected chat, try “List compute nodes” or “What is installed on this VOS?”. Direct lists bypass model processing. Ordinary model conversations still include host context. Choose New document, review the host, filename and body, then Confirm creation. Only new .md or .txt files are allowed. Check the host account if access is denied. If the outcome is unknown, check Office files before retrying. Uses existing app APIs with the VOS user bearer, without paired device access. Up to 100 rows are shown. Tasks use the service default page. The UTF-8 binary body is limited to 64,000 characters. Name and byte count are checked against the response.
 
 GET /v1000/app/list?page=0&page_size=100 · GET /api/com.ictrek.v-scheduler/scheduler/api/v1/{nodes,tasks} · GET /api/com.ictrek.v-office/api/v1/files · GET /api/com.ictrek.image-studio/api/v1/{jobs,outputs} · GET /app/com.ictrek.hybrag/api/v1/knowledge-bases · PUT /api/com.ictrek.v-office/api/v1/files/{name}?if-match-token=new
+
+
+### Desktop and VOS navigation / 桌面端与 VOS 导航
+
+On desktop, select ViviBot, choose a signed-in VOS host and open Host apps → Discover actions. Choose an app to inspect its published operations. In VOS, use Mail directly in the agent sidebar. Open ViviBot separately in the app drawer or from the seal in VAI Space. The mail worker can now open its private database on a restricted data volume. Mail API routes are unchanged.
+
+桌面端从 ViviBot 选择已登录的 VOS 主机，打开「主机应用 → 发现应用操作」，选择应用查看公开的操作。VOS 版侧栏直接打开邮箱，ViviBot 从应用抽屉或 VAI 空间海豹打开。修复了受限数据卷上邮箱无法打开独立数据库的问题，邮箱 API 路径不变。
