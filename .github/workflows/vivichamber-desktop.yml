@@ -103,6 +103,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Verify VOS host client
         run: node --test packages/electron/vivi-cua.test.mjs packages/electron/vivi-vos-client.test.mjs packages/electron/vivi-vos-skills.test.mjs packages/electron/vivi-vos-ssh.test.mjs packages/electron/scripts/packaged-app-contents.test.cjs
+      - name: Verify the VOS sidebar type scale
+        run: node --test packages/ui/src/components/session/sidebar/pages/VosSidebar.fontSize.test.mjs
       - name: Restore assets for this source commit
         uses: ./.github/actions/restore-shared-web
         with:

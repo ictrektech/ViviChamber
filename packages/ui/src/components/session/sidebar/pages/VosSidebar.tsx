@@ -4,7 +4,7 @@ export function VosSidebar(props: VosProps) {
   const { compact } = props;
   const { root, title, expanded, expand, fail, select, hosts, active, check, manage, error, unavailable } = useVosSidebar(props);
   const row = {display:'flex',alignItems:'center',gap:8,width:'100%',minWidth:0,
-    padding:'7px 10px',borderRadius:7,cursor:'pointer',color:'inherit',fontSize:'inherit',border:0} as const;
+    padding:'7px 10px',borderRadius:7,cursor:'pointer',color:'inherit',fontSize:'var(--text-ui-label)',border:0} as const;
   return <div data-vos-nav="" ref={root} style={{minWidth:0,flexShrink:0}}>
     <button type="button" title={title} aria-label={title} aria-expanded={expanded}
       style={{...row,background:expanded ? '#8882' : 'transparent'}}
